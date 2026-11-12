@@ -1,2 +1,14 @@
+# Entorno virtual y cachés de Python
 .venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Datasets pesados (se descargan aparte, ver data/README.md)
 data/
+
+# Registro de monitoreo de la app (puede crecer y es local)
+logs/
+
+# Archivos del sistema
+.DS_Store

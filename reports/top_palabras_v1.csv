@@ -1,0 +1,61 @@
+hacia,rank,termino,coeficiente,correos_en_ingles,fuente_dominante,concentracion,categoria,artefacto
+phishing,1,su,7.045279371913615,320,CEAS_08,0.471875,señal,False
+phishing,2,account,5.582674557155006,4335,Nigerian_Fraud,0.34509803921568627,señal,False
+phishing,3,0300,5.531381759651693,2991,CEAS_08,0.9307923771313942,número,True
+phishing,4,click,5.445043856016835,5720,CEAS_08,0.4659090909090909,señal,False
+phishing,5,love,5.425436533136387,3198,CEAS_08,0.7679799874921827,señal,False
+phishing,6,life,5.335530423775259,4764,CEAS_08,0.5986565910999161,señal,False
+phishing,7,http,5.25863675396171,4833,Enron,0.7963997517070143,enlace,False
+phishing,8,money,5.156025778295663,5121,Enron,0.38312829525483305,señal,False
+phishing,9,josemonkeyorg,5.111471628196312,378,Nazario,1.0,nombre o dominio de la base,True
+phishing,10,2004,4.378961327356462,1494,Enron,0.570281124497992,número,True
+phishing,11,com,4.051288128822811,6352,Enron,0.8997166246851386,enlace,False
+phishing,12,men,3.7605091005192537,1715,CEAS_08,0.6944606413994169,señal,False
+phishing,13,watches,3.7601964606304463,1879,CEAS_08,0.9345396487493347,señal,False
+phishing,14,puede,3.6909205328959636,40,Enron,0.875,señal,False
+phishing,15,2005,3.6133085855801466,1870,Enron,0.48663101604278075,número,True
+phishing,16,replica,3.363174666985604,1667,CEAS_08,0.9598080383923215,señal,False
+phishing,17,bank,3.3072653606280933,2581,Nigerian_Fraud,0.5594730724525377,señal,False
+phishing,18,2016,3.295342710794195,260,Nazario,0.9576923076923077,número,True
+phishing,19,site,3.286079211968354,4606,CEAS_08,0.4878419452887538,señal,False
+phishing,20,factura,3.2839603019715096,4,Enron,1.0,señal,False
+phishing,21,remove,3.27031432675984,1893,Enron,0.38510301109350237,señal,False
+phishing,22,paquete,3.201984955483515,1,Enron,1.0,señal,False
+phishing,23,monkeyorg,3.1783362442019882,172,Nazario,1.0,nombre o dominio de la base,True
+phishing,24,online,3.1454879000900076,4223,CEAS_08,0.4262372720814587,señal,False
+phishing,25,nuestro,3.1249549460791677,19,Enron,0.631578947368421,señal,False
+phishing,26,quality,3.0581885222182694,2174,CEAS_08,0.4751609935602576,señal,False
+phishing,27,investment,3.0450588809507684,2108,Enron,0.47533206831119545,señal,False
+phishing,28,health,2.992387879549365,2341,CEAS_08,0.7014096539940197,señal,False
+phishing,29,viagra,2.970195237248387,864,Enron,0.65625,señal,False
+phishing,30,offer,2.8767699637153465,4076,Enron,0.418792934249264,señal,False
+legítimo,1,wrote,-11.358651517140169,6876,CEAS_08,0.8154450261780105,encabezado o formato,True
+legítimo,2,enron,-10.272896317871101,4821,Enron,0.9973034640116158,nombre o dominio de la base,True
+legítimo,3,thanks,-8.16060568096673,7699,Enron,0.5459150539031044,señal,False
+legítimo,4,https,-7.062352564639607,63,Enron,0.6031746031746031,enlace,False
+legítimo,5,university,-5.528968694685974,2813,CEAS_08,0.40774973338073234,señal,False
+legítimo,6,opensuse,-5.470046528826736,1498,CEAS_08,1.0,nombre o dominio de la base,True
+legítimo,7,vince,-5.262899548979218,2615,Enron,0.7273422562141492,nombre o dominio de la base,True
+legítimo,8,im,-4.881344553775579,3981,CEAS_08,0.7269530268776689,señal,False
+legítimo,9,list,-4.78482421748003,9363,CEAS_08,0.5393570436825804,señal,False
+legítimo,10,pm,-4.532350061680855,7340,CEAS_08,0.5111716621253406,fecha,True
+legítimo,11,would,-4.517075407449373,10749,Enron,0.4062703507303005,señal,False
+legítimo,12,louise,-4.513866469809166,1228,Enron,0.9804560260586319,nombre o dominio de la base,True
+legítimo,13,language,-4.252976482056021,1868,Ling,0.5262312633832976,tema de la base,False
+legítimo,14,attached,-4.167255127064997,3025,Enron,0.7880991735537191,señal,False
+legítimo,15,perl,-4.15890844622691,1069,CEAS_08,0.9027128157156221,tema de la base,False
+legítimo,16,date,-4.0894407682109675,4424,Enron,0.46971066907775766,encabezado o formato,True
+legítimo,17,la,-4.027612794878542,849,Enron,0.3674911660777385,señal,False
+legítimo,18,713,-4.018005693634526,1321,Enron,0.9901589704769115,número,True
+legítimo,19,2001,-3.9110578120767316,3437,Enron,0.880709921443119,número,True
+legítimo,20,version,-3.883261945863951,3292,CEAS_08,0.6193803159173754,tema de la base,False
+legítimo,21,2000,-3.84676196532385,3793,Enron,0.8386501450039546,número,True
+legítimo,22,_______________________________________________,-3.8134353933290774,3837,CEAS_08,0.7531925983841543,encabezado o formato,True
+legítimo,23,february,-3.8087124684784195,1839,CEAS_08,0.5872756933115824,fecha,True
+legítimo,24,questions,-3.7381289947659933,3631,Enron,0.615257504819609,señal,False
+legítimo,25,url,-3.7370309264422072,1555,CEAS_08,0.48231511254019294,encabezado o formato,True
+legítimo,26,ierant,-3.7192159484970975,203,CEAS_08,1.0,nombre o dominio de la base,True
+legítimo,27,gas,-3.6830339953219124,2810,Enron,0.695373665480427,tema de la base,False
+legítimo,28,2007,-3.6538569725682626,2058,CEAS_08,0.8406219630709426,número,True
+legítimo,29,following,-3.6229478734207166,4830,Enron,0.40993788819875776,señal,False
+legítimo,30,mx,-3.592412289665657,538,Enron,0.5669144981412639,nombre o dominio de la base,True
