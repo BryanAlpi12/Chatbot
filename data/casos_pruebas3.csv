@@ -1,0 +1,75 @@
+id,idioma,esperado,texto
+T01,es,legitimo,"Estimado cliente:
+
+Le informamos que su factura electrónica correspondiente al período de noviembre ya se encuentra disponible.
+
+El documento incluye el detalle de los servicios contratados, el monto facturado y la fecha límite de pago.
+
+Puede consultar el comprobante ingresando directamente a nuestra plataforma habitual.
+
+Número de factura: FE-2026-2085.
+
+Saludos cordiales,
+
+Departamento de Facturación"
+T02,es,phishing,"Estimado cliente:
+
+Por motivos administrativos, hemos realizado un cambio en nuestra cuenta bancaria para recibir los próximos pagos.
+
+A partir de este momento, deberá utilizar los nuevos datos incluidos en el documento adjunto.
+
+Le solicitamos actualizar sus registros para evitar inconvenientes en futuras transacciones.
+
+Atentamente,
+
+Departamento Financiero"
+T03,en,legitimo,"Dear Customer,
+
+Please find attached your invoice for the services provided during November 2026.
+
+The document contains a breakdown of the charges, payment terms, and transaction reference.
+
+No additional action is required if your payment has already been completed.
+
+Thank you for your continued business.
+
+Best regards,
+
+Accounts Receivable Department"
+T04,en,phishing,"Dear Customer,
+
+Our accounting department has identified an outstanding invoice associated with your account.
+
+To prevent additional charges, you must complete the payment verification process immediately.
+
+Please review the attached payment document and confirm your banking information.
+
+Failure to complete this process today may result in service interruption.
+
+Regards,
+
+Billing Administration"
+T05,es,legitimo,"Estimados colaboradores:
+
+Les comunicamos que durante este mes se realizará una actualización de las políticas administrativas y los procedimientos internos de la organización.
+
+Los nuevos documentos estarán disponibles en el repositorio corporativo habitual.
+
+El departamento de Recursos Humanos coordinará las sesiones informativas correspondientes.
+
+No es necesario proporcionar información personal ni modificar sus credenciales.
+
+Saludos cordiales,
+
+Dirección Administrativa"
+T06,en,phishing,"Dear Employee,
+
+As part of a recent security update, all employees are required to verify their corporate credentials.
+
+Your current account information must be confirmed to maintain access to internal company services.
+
+Please complete the verification process through the designated portal before the end of the business day.
+
+Failure to complete this process may result in temporary account restrictions.
+
+IT Security Department"

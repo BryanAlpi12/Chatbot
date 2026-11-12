@@ -226,7 +226,8 @@ _ADJUNTOS = (
     r"\b[\w-]+\.(?:zip|rar|7z|exe|scr|bat|js|vbs|iso|html?|docm|xlsm|pptm)\b"
     r"|\b(?:archivo|documento|factura|comprobante) adjunt[oa]\b|\b(?:ver|abra|abrir|descargue|descargar) (?:el )?adjunto\b"
     r"|\badjunto (?:encontrara|encontraras|le enviamos|te enviamos)\b"
-    r"|\battached (?:invoice|file|document|receipt)\b|\bopen the attachment\b|\bsee attached\b"
+    r"|\battached (?:invoice|file|document|receipt)\b|\bopen the attachment\b|\b(?:please )?(?:find|see) (?:the )?attached\b"
+    r"|\b(?:le |les |te )?adjuntamos\b|\bse adjunta\b|\bencontrara adjunt[oa]\b"
 )
 
 # Señal de confianza: remite a canales oficiales en vez de dar un enlace
@@ -251,7 +252,8 @@ _CAMBIO_BANCARIO = (
 # Señal de confianza: el correo dice expresamente que no tienes que hacer nada
 _SIN_ACCION = (
     r"no (?:necesita|necesitas|tiene que|tienes que|es necesario) (?:hacer|realizar) (?:nada|ninguna accion)"
-    r"|no se requiere (?:ninguna )?accion|no action is required|no further action|no action (?:is )?needed"
+    r"|no se requiere (?:ninguna )?accion|no (?:additional |further |other )?action (?:is )?(?:required|needed|necessary)"
+    r"|no (?:necesita|es necesario) (?:realizar )?(?:ninguna )?accion adicional"
 )
 
 # Secretismo: pedir discreción o evitar los canales normales es típico del fraude del CEO
@@ -376,11 +378,13 @@ def ids(indicadores):
 # baja más phishing reales a "dudoso". Se toma 0,97, el más protector sin costo en validación.
 CONFIANZA_ALTA = 0.97
 # Señales de riesgo que cuentan para R2 y R3 (el saludo genérico queda fuera: es muy común en avisos reales)
+# El adjunto NO está: en el español de entrenamiento solo el 22 % de los correos que mencionan un
+# adjunto son phishing (la base es 52 %). Se muestra como advertencia, pero no bloquea R2 ni R4.
 SENALES_FUERTES = {"enlaces", "enlace_sospechoso", "enlace_enganoso", "urgencia", "solicita_datos",
-                   "premio_dinero", "adjunto", "secretismo", "cambio_bancario"}
+                   "premio_dinero", "secretismo", "cambio_bancario"}
 # Para R3: lo que el estafador quiere (datos o silencio) y cómo presiona para conseguirlo
 NUCLEO_ENGANO = {"solicita_datos", "secretismo", "cambio_bancario"}
-SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_enganoso", "adjunto"}
+SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_enganoso"}
 
 
 def ajustar_veredicto(veredicto_modelo, prob, indicadores):
@@ -400,13 +404,13 @@ def ajustar_veredicto(veredicto_modelo, prob, indicadores):
         Es la única regla que puede declarar legítimo: un correo sin enlaces, sin pedidos de datos
         y que no pide ninguna acción no tiene cómo robarte nada (caso del aviso administrativo de RR. HH.).
     R2, atenuar: si el modelo dijo phishing con menos de CONFIANZA_ALTA, pero el correo no tiene NINGUNA
-        señal de riesgo fuerte (enlaces, pedido de datos, adjuntos, urgencia, premios ni secretismo),
+        señal de riesgo fuerte (enlaces, pedido de datos, urgencia, premios, secretismo ni cambio bancario),
         pasa a "dudoso". Sin evidencia concreta no se afirma "phishing": el modelo solo reconoce
         vocabulario parecido al de sus datos de entrenamiento (por ejemplo, "actualizar" aparece
         5 veces más en el phishing de SpaPhish que en sus legítimos).
     R3, escalar (la opción B del plan, generalizada): si el modelo dijo legítimo pero el correo
-        combina el núcleo del engaño (pide datos o pide secreto) con una señal de presión
-        (urgencia, premio, enlace sospechoso o adjunto), pasa a "dudoso". Cubre el phishing bien
+        combina el núcleo del engaño (pide datos, pide secreto o cambia la cuenta bancaria) con una
+        señal de presión (urgencia, premio o enlace sospechoso), pasa a "dudoso". Cubre el phishing bien
         redactado que el modelo no reconoce porque no se parece a los correos de entrenamiento
         (fraude del CEO, ofertas laborales falsas). Una primera versión que aceptaba cualquier
         par de señales mandaba a "dudoso" a 1 de cada 4 legítimos en español; por eso se exige

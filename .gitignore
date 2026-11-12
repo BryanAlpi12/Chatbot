@@ -9,6 +9,7 @@ __pycache__/
 data/*
 !data/casos_prueba.csv
 !data/casos_pruebas2.csv
+!data/casos_pruebas3.csv
 !data/README.md
 
 # Registro de monitoreo de la app (puede crecer y es local)

@@ -70,6 +70,12 @@ CASOS = [
      "Please note our new bank account details for all future payments.",
      "Your payment was received in our usual account."),
     ("sin_accion",
+     "No additional action is required if your payment has already been completed.",
+     "Additional action is required to complete your payment."),
+    ("adjunto",
+     "Please find attached your invoice for November.",
+     "Your invoice for November is available in the app."),
+    ("sin_accion",
      "No action is required from your side.",
      "Action is required: confirm your account."),
 ]
@@ -177,3 +183,18 @@ def test_correo_que_no_pide_nada_es_legitimo():
 def test_r4_no_libera_si_hay_alguna_senal_de_riesgo():
     ind = detectar_indicadores("No action is required. Review your account at http://bit.ly/x")
     assert ajustar_veredicto("phishing", 0.70, ind)[0] != "legitimo"
+
+
+def test_adjunto_no_bloquea_r4():
+    # Mencionar un adjunto no es señal fuerte: en el español de entrenamiento solo 22 % son phishing
+    ind = detectar_indicadores("Please find attached your invoice. No additional action is required.")
+    assert "adjunto" in ids(ind)
+    assert ajustar_veredicto("phishing", 0.74, ind) == ("legitimo", "R4")
+
+
+def test_bateria_t_sin_errores():
+    """Batería T01-T06 (facturas, proveedores y comunicados internos): ningún error, como máximo dudoso."""
+    casos = pd.read_csv(RAIZ / "data" / "casos_pruebas3.csv")
+    errores = [c["id"] for _, c in casos.iterrows()
+               if analizar_correo(c["texto"])["veredicto"] not in (c["esperado"], "dudoso")]
+    assert errores == []
