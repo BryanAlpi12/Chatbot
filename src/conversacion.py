@@ -1,0 +1,582 @@
+"""Motor de conversación del chatbot: intenciones por reglas, estado y respuestas.
+
+Por qué reglas y no un modelo de lenguaje (LLM): el proyecto debe funcionar 100 % local,
+gratis y sin internet, y cada respuesta debe poder explicarse. Las intenciones se detectan
+con palabras clave normalizadas (minúsculas y sin tildes), y el análisis del correo lo hace
+el clasificador (src/clasificador.py).
+
+Este módulo no sabe nada de Streamlit: recibe texto y devuelve una `Respuesta`. Así se
+puede probar con pytest sin abrir la app.
+"""
+
+import random
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+from src.clasificador import analizar_correo
+from src.indicadores import extraer_urls
+from src.preprocesamiento import detectar_idioma
+
+# Un mensaje con al menos estas palabras se trata como correo aunque no tenga otras señales.
+PALABRAS_CORREO_LARGO = 25
+# Con señales de correo (saludo formal, URL, "Asunto:"...) basta con este mínimo.
+PALABRAS_CORREO_CON_SENALES = 8
+
+
+@dataclass
+class Estado:
+    """Lo que el bot recuerda de la conversación (vive en st.session_state)."""
+    esperando_correo: bool = False
+    ultimo_analisis: dict | None = None
+    idioma: str = "es"
+    oferta: str | None = None      # qué ofreció el bot al final, para entender un "sí"
+
+
+@dataclass
+class Respuesta:
+    intencion: str
+    texto: str                     # respuesta completa en markdown
+    analisis: dict | None = None   # presente si se analizó un correo
+    encabezado: str = ""           # para la UI: veredicto (va antes de la barra de probabilidad)
+    cierre: str = ""               # para la UI: recomendación y oferta (va al final)
+    introduccion: str | None = None  # frase del usuario separada del correo (mensaje mixto)
+
+
+# ------------------------------------------------------------------ utilidades de texto
+
+def normalizar(texto):
+    t = unicodedata.normalize("NFKD", str(texto or "").lower())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"[^a-z0-9\s]", " ", t)
+    return " ".join(t.split())
+
+
+def _contiene(patron, texto_normalizado):
+    return re.search(patron, texto_normalizado) is not None
+
+
+# ------------------------------------------------------------------ ¿es un correo?
+
+_RE_SENALES_CORREO = re.compile(
+    r"^\s*(?:asunto|de|para|fecha|from|to|subject|date)\s*:"                     # encabezados
+    r"|\b(?:estimad[oa]s?|querid[oa]s?|apreciad[oa]s?|dear)\b"                     # saludo formal
+    r"|\b(?:atentamente|cordialmente|saludos cordiales|best regards|kind regards|sincerely)\b"  # firma
+    r"|\[(?:enlace|link)\]",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _tiene_senales_correo(texto):
+    sin_tildes = unicodedata.normalize("NFKD", texto)
+    sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
+    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto))
+
+
+def parece_correo(texto, esperando=False):
+    """Heurística: ¿este texto es un correo pegado?
+
+    Es correo si es largo (25+ palabras), o si tiene 8+ palabras y alguna señal de correo
+    (saludo formal, firma, URL, "Asunto:"). Si el bot acaba de pedir un correo, basta con
+    8 palabras, porque muchos correos cortos no tienen esas señales.
+    """
+    n = len(texto.split())
+    if n >= PALABRAS_CORREO_LARGO:
+        return True
+    if n >= PALABRAS_CORREO_CON_SENALES and (esperando or _tiene_senales_correo(texto)):
+        return True
+    return False
+
+
+_RE_INTRO = (
+    r"\b(?:hola|buenas|buenos dias|hey|hi|hello|me llego|me lleg|recibi|me mandaron|me enviaron|mira|revisa|"
+    r"revisame|analiza|esto|este correo|este mensaje|lo siguiente|es phishing|es real|sera real|es falso|"
+    r"i got|i received|got this|check this|is this|look at this|this email)\b"
+)
+
+
+def separar_correo(mensaje, esperando=False):
+    """Separa una frase introductoria del correo ("hola, me llegó esto: <correo>").
+
+    Busca el primer ":" o salto de línea en los primeros 200 caracteres. Si lo que está antes
+    parece una introducción y lo que está después parece un correo, los separa.
+    Devuelve (introduccion, correo); cualquiera de los dos puede ser None.
+    """
+    m = re.search(r"[:\n]", mensaje[:200])
+    if m:
+        intro, resto = mensaje[: m.start()].strip(), mensaje[m.end():].strip()
+        if (intro and len(intro.split()) <= 20 and _contiene(_RE_INTRO, normalizar(intro))
+                and parece_correo(resto, esperando=True)):
+            return intro, resto
+    return None, (mensaje.strip() if parece_correo(mensaje, esperando) else None)
+
+
+# ------------------------------------------------------------------ intenciones
+
+# Orden = prioridad: la primera que coincide gana.
+INTENCIONES = [
+    ("ya_hice_clic",
+     r"\b(?:le di|di|hice|ya di|ya hice|ya le di) (?:clic|click)\b|\b(?:clique|clickee|cliquee)\b"
+     r"|\b(?:puse|ingrese|meti|di|escribi|envie|mande) (?:mi|mis|la|el|los) (?:contrasena|clave|datos|tarjeta|pin|usuario|cedula|numero)"
+     r"|\bya (?:respondi|conteste|le respondi|pague)\b|\b(?:abri|descargue) (?:el|un) (?:adjunto|archivo)\b"
+     r"|\bi (?:clicked|already clicked|entered|typed|gave|replied|opened|downloaded|paid)\b"),
+    ("reportar",
+     r"\b(?:report\w*|denunci\w*|donde lo (?:reporto|denuncio)|a quien (?:aviso|le aviso)|who do i (?:tell|report))\b"),
+    ("por_que",
+     r"\bpor ?que\b|\bexplica\w*|\bcomo (?:sabes|lo sabes|llegaste)\b|\ben que te basas\b|\bmas detalle\w*"
+     r"|\bwhy\b|\bexplain\w*|\bhow do you know\b"),
+    ("que_hago",
+     r"\bque (?:hago|debo hacer|hacer|me recomiendas|recomiendas)\b|\bcomo me protejo\b|\bahora que\b"
+     r"|\bwhat (?:should|do|can) i do\b|\bhow (?:do|can) i protect\b|\bwhat now\b"),
+    ("otro_correo",
+     r"\botro(?: correo| mensaje| mas)?\b|\banaliza(?:r)? otro\b|\btengo (?:mas|otro)\b"
+     r"|\banother\b|\bone more\b|\bnext one\b"),
+    ("quiere_analizar",
+     r"\bme (?:llego|lleg|mandaron|enviaron|escribieron)\b|\brecibi\b|\bes (?:phishing|real|falso|verdad|estafa|seguro|legitimo)\b"
+     r"|\bsera (?:real|phishing|falso|verdad|estafa)\b|\brevis\w*|\banaliz\w*|\btengo un (?:correo|mensaje)\b"
+     r"|\bphishing\b|\bestafa\b|\bfraude\b"
+     r"|\bis (?:this|it) (?:phishing|real|a scam|fake|legit|safe)\b|\bi got\b|\bi received\b|\bcheck\b|\bscam\b"),
+    ("ayuda",
+     r"\bayuda\b|\bque (?:puedes|sabes) hacer\b|\bcomo funciona\w*\b|\bque haces\b|\bpara que sirves\b"
+     r"|\bhelp\b|\bwhat can you do\b|\bhow does (?:it|this) work\b"),
+    ("agradecimiento", r"\b(?:gracias|muchas gracias|genial|excelente|perfecto|thanks|thank you|great|awesome)\b"),
+    ("despedida", r"\b(?:adios|chao|chau|bye|hasta luego|hasta pronto|nos vemos|goodbye|see you)\b"),
+    ("saludo", r"\b(?:hola|buenas|buenos dias|buenas tardes|buenas noches|que tal|hey|hi|hello|good morning)\b"),
+]
+_AFIRMACION = r"^(?:si|claro|dale|ok|okay|va|por favor|bueno|yes|sure|yeah|yep|please)(?: por favor| please| claro)?$"
+_NEGACION = r"^(?:no|no gracias|nop|nel|no por ahora|no thanks|nope)$"
+
+
+def detectar_intencion(mensaje_normalizado, estado):
+    if estado.oferta and _contiene(_AFIRMACION, mensaje_normalizado):
+        return estado.oferta
+    if _contiene(_NEGACION, mensaje_normalizado):
+        return "negacion"
+    for nombre, patron in INTENCIONES:
+        if _contiene(patron, mensaje_normalizado):
+            return nombre
+    return "fuera_de_tema"
+
+
+# ------------------------------------------------------------------ textos
+
+# 2-3 variantes por intención e idioma, elegidas al azar para que no suene robótico.
+TEXTOS = {
+    "saludo": {
+        "es": ["¡Hola! 👋 Soy un asistente que revisa correos sospechosos. Pégame el texto de un correo "
+               "(asunto y cuerpo) y te digo si parece phishing y por qué.",
+               "¡Hola! Puedo ayudarte a saber si un correo es phishing. Copia y pega aquí el correo completo "
+               "y lo reviso.",
+               "¡Buenas! Si te llegó un correo raro, pégalo aquí y te explico si es confiable o no."],
+        "en": ["Hi! 👋 I'm an assistant that checks suspicious emails. Paste the text of an email "
+               "(subject and body) and I'll tell you whether it looks like phishing and why.",
+               "Hello! I can help you tell whether an email is phishing. Paste the full email here and I'll check it."],
+    },
+    "quiere_analizar": {
+        "es": ["¡Claro! Pégame el texto completo del correo (asunto y cuerpo) y lo reviso.",
+               "Con gusto. Copia el correo completo, con asunto y cuerpo, y pégalo aquí.",
+               "Va, pégame el correo tal como te llegó y te digo qué veo."],
+        "en": ["Sure! Paste the full text of the email (subject and body) and I'll check it.",
+               "Happy to help. Copy the whole email, subject and body, and paste it here."],
+    },
+    "otro_correo": {
+        "es": ["Perfecto, pégame el siguiente correo.", "Listo. ¿Cuál es el otro correo? Pégalo aquí."],
+        "en": ["Great, paste the next email.", "Sure. What's the other email? Paste it here."],
+    },
+    "correo_corto": {
+        "es": ["El texto es muy corto para analizarlo con confianza. ¿Me pegas el correo completo, con asunto y cuerpo?",
+               "Necesito un poco más de texto. Pega el correo entero, por favor."],
+        "en": ["That's too short to analyze reliably. Could you paste the full email, subject and body?",
+               "I need a bit more text. Please paste the whole email."],
+    },
+    "ayuda": {
+        "es": ["Esto es lo que puedo hacer:\n"
+               "- **Revisar un correo**: pégalo y te digo si parece phishing, legítimo o dudoso, con la probabilidad.\n"
+               "- **Explicarte por qué**: pregúntame «¿por qué?» después del análisis.\n"
+               "- **Decirte qué hacer**: si es sospechoso o si ya le diste clic.\n\n"
+               "Mis límites: solo veo el texto. No reviso remitentes reales, enlaces en vivo ni adjuntos, y puedo "
+               "equivocarme. Ante la duda, verifica con la entidad por un canal oficial."],
+        "en": ["Here's what I can do:\n"
+               "- **Check an email**: paste it and I'll tell you whether it looks like phishing, legitimate or "
+               "doubtful, with a probability.\n"
+               "- **Explain why**: ask me “why?” after the analysis.\n"
+               "- **Tell you what to do**: if it's suspicious or if you already clicked.\n\n"
+               "My limits: I only see the text. I don't check real senders, live links or attachments, and I can "
+               "be wrong. When in doubt, verify with the organization through an official channel."],
+    },
+    "agradecimiento": {
+        "es": ["¡Con gusto! Si te llega otro correo sospechoso, pégalo aquí.", "¡Para eso estoy! 🙂",
+               "De nada. Recuerda: ante la duda, no hagas clic."],
+        "en": ["You're welcome! If you get another suspicious email, paste it here.", "Happy to help! 🙂"],
+    },
+    "despedida": {
+        "es": ["¡Hasta luego! Cuídate de los correos raros. 👋", "¡Chao! Aquí estaré si necesitas revisar otro correo."],
+        "en": ["Bye! Stay safe from shady emails. 👋", "See you! I'm here if you need to check another email."],
+    },
+    "negacion": {
+        "es": ["Está bien. Si te llega otro correo sospechoso, pégalo aquí.", "Perfecto. Aquí estaré si me necesitas."],
+        "en": ["Okay. If you get another suspicious email, paste it here.", "Alright. I'm here if you need me."],
+    },
+    "fuera_de_tema": {
+        "es": ["No te entendí del todo 😅. Solo puedo ayudarte con correos sospechosos: pégame uno y lo reviso, "
+               "o escribe «ayuda» para ver qué puedo hacer.",
+               "Eso se sale de lo que sé hacer. Mi especialidad es detectar phishing en correos. ¿Tienes alguno para revisar?",
+               "Mmm, no estoy seguro de qué me pides. Si tienes un correo sospechoso, pégalo aquí y lo analizo."],
+        "en": ["I didn't quite get that 😅. I can only help with suspicious emails: paste one and I'll check it, "
+               "or type “help” to see what I can do.",
+               "That's outside what I can do. I specialize in spotting phishing emails. Do you have one to check?"],
+    },
+    "fuera_de_tema_esperando": {
+        "es": ["Si eso es el correo, es muy corto para analizarlo: pégalo completo, con asunto y cuerpo. Si era otra "
+               "pregunta, solo puedo ayudarte con correos sospechosos."],
+        "en": ["If that's the email, it's too short to analyze: paste it in full, subject and body. If it was a "
+               "different question, I can only help with suspicious emails."],
+    },
+    "vacio": {
+        "es": ["Parece que el mensaje llegó vacío. Escribe algo o pega el correo que quieres revisar."],
+        "en": ["Looks like the message was empty. Type something or paste the email you want to check."],
+    },
+    "sin_analisis": {
+        "es": ["Todavía no he revisado ningún correo en esta conversación. Pégame uno y te explico lo que encuentre."],
+        "en": ["I haven't checked any email in this conversation yet. Paste one and I'll explain what I find."],
+    },
+}
+
+NOMBRES_INDICADOR = {
+    "enlaces": {"es": "enlaces", "en": "links"},
+    "enlace_sospechoso": {"es": "un enlace sospechoso", "en": "a suspicious link"},
+    "enlace_enganoso": {"es": "un enlace engañoso", "en": "a deceptive link"},
+    "urgencia": {"es": "urgencia o amenazas", "en": "urgency or threats"},
+    "solicita_datos": {"es": "pedido de datos sensibles", "en": "a request for sensitive data"},
+    "premio_dinero": {"es": "promesa de dinero o premios", "en": "a promise of money or prizes"},
+    "saludo_generico": {"es": "saludo genérico", "en": "a generic greeting"},
+    "adjunto": {"es": "un adjunto", "en": "an attachment"},
+    "canal_oficial": {"es": "remite a un canal oficial", "en": "refers to an official channel"},
+}
+
+RECOMENDACION = {
+    "phishing": {
+        "es": "**Mi recomendación:** no hagas clic en los enlaces, no respondas y no abras adjuntos. Si dice venir "
+              "de tu banco u otra entidad, contáctala tú por su aplicación o número oficial.",
+        "en": "**My advice:** don't click the links, don't reply and don't open attachments. If it claims to come "
+              "from your bank or another organization, contact them yourself through their official app or number.",
+    },
+    "dudoso": {
+        "es": "**Mi recomendación:** antes de hacer nada, verifica por otro canal. Entra tú a la aplicación o página "
+              "oficial, o llama al número oficial. No uses los enlaces ni los contactos que vienen en el correo.",
+        "en": "**My advice:** before doing anything, verify through another channel. Open the official app or "
+              "website yourself, or call the official number. Don't use the links or contacts in the email.",
+    },
+    "legitimo": {
+        "es": "**Mi recomendación:** no veo señales de fraude, pero si te pide algo inusual (pagos, datos o "
+              "contraseñas), confírmalo por otro medio.",
+        "en": "**My advice:** I don't see signs of fraud, but if it asks for anything unusual (payments, data or "
+              "passwords), confirm it another way.",
+    },
+}
+
+OFERTA = {
+    "phishing": {"es": "¿Quieres saber qué hacer ahora? También puedo explicarte **por qué** llegué a esta conclusión.",
+                 "en": "Want to know what to do now? I can also explain **why** I reached this conclusion."},
+    "dudoso": {"es": "¿Quieres saber qué hacer ahora? También puedo explicarte **por qué** tengo dudas.",
+               "en": "Want to know what to do now? I can also explain **why** I'm unsure."},
+    "legitimo": {"es": "¿Quieres revisar otro correo? Si quieres saber **por qué** lo veo legítimo, pregúntame.",
+                 "en": "Want to check another email? Ask me **why** if you want to know my reasoning."},
+}
+
+MOTIVO_AJUSTE = {
+    "R1": {"es": "El modelo por sí solo lo veía legítimo, pero **te pide que envíes datos sensibles por correo**, "
+                 "y eso es suficiente para desconfiar.",
+           "en": "The model alone saw it as legitimate, but **it asks you to send sensitive data by email**, which "
+                 "is enough to be suspicious."},
+    "R2": {"es": "El texto se parece al phishing, pero **no trae enlaces ni pide datos, y te remite a canales "
+                 "oficiales**, algo típico de los avisos reales.",
+           "en": "The text resembles phishing, but **it has no links, asks for no data and refers you to official "
+                 "channels**, which is typical of real notices."},
+}
+
+PASOS_INCIDENTE = {
+    "es": "No te preocupes, actuar rápido ayuda mucho. Haz esto en orden:\n\n"
+          "1. **No ingreses nada más.** Cierra la página que se abrió.\n"
+          "2. **Cambia la contraseña** de esa cuenta, entrando tú a la app o página oficial (no desde el correo). "
+          "Si usas la misma contraseña en otros sitios, cámbiala también allí.\n"
+          "3. **Si diste datos de tarjeta o del banco:** llama de inmediato a tu banco, al número que aparece al "
+          "reverso de tu tarjeta, y pide bloquearla.\n"
+          "4. **Activa la verificación en dos pasos** en tus cuentas importantes.\n"
+          "5. **Revisa tus movimientos** y las sesiones abiertas de la cuenta por unos días.\n"
+          "6. **Si descargaste o abriste un adjunto:** desconecta el equipo de internet y pásale un antivirus.\n"
+          "7. **Repórtalo** (escribe «¿dónde lo reporto?» y te digo cómo).",
+    "en": "Don't worry, acting fast helps a lot. Do this in order:\n\n"
+          "1. **Don't enter anything else.** Close the page that opened.\n"
+          "2. **Change the password** of that account by opening the official app or website yourself (not from "
+          "the email). If you reuse that password elsewhere, change it there too.\n"
+          "3. **If you gave card or bank details:** call your bank right away, using the number on the back of "
+          "your card, and ask them to block it.\n"
+          "4. **Turn on two-step verification** on your important accounts.\n"
+          "5. **Watch your transactions** and the account's active sessions for a few days.\n"
+          "6. **If you downloaded or opened an attachment:** disconnect from the internet and run an antivirus scan.\n"
+          "7. **Report it** (type “where do I report it?” and I'll tell you how).",
+}
+
+# TODO(Bryan): si quieren dar un contacto concreto (OIJ, CSIRT-CR, SUGEF), agréguenlo aquí
+# solo después de verificarlo en el sitio oficial. No se incluyen números ni URLs inventados.
+REPORTAR = {
+    "es": "Puedes reportarlo así:\n\n"
+          "- **A la entidad que suplantan** (tu banco, la empresa, la institución), usando los canales de su "
+          "aplicación o página oficial, **no** los que vienen en el correo.\n"
+          "- **En tu servicio de correo:** Gmail y Outlook tienen la opción «Denunciar phishing». Así ayudas a "
+          "bloquearlo para otras personas.\n"
+          "- **Al OIJ**, si perdiste dinero o entregaste datos. Busca sus canales de denuncia en su sitio oficial.\n\n"
+          "Guarda el correo como evidencia antes de borrarlo.",
+    "en": "You can report it like this:\n\n"
+          "- **To the organization being impersonated** (your bank, the company), using the channels in their "
+          "official app or website, **not** the ones in the email.\n"
+          "- **In your email service:** Gmail and Outlook have a “Report phishing” option, which helps block it "
+          "for other people.\n"
+          "- **To the police or cybercrime unit** in your country, if you lost money or gave away data.\n\n"
+          "Keep the email as evidence before deleting it.",
+}
+
+QUE_HAGO = {
+    "phishing": {
+        "es": "Con un correo así:\n\n"
+              "1. **No hagas clic** en enlaces ni abras adjuntos.\n"
+              "2. **No respondas** ni envíes datos.\n"
+              "3. **Márcalo como phishing** en tu correo y bórralo.\n"
+              "4. Si menciona tu banco u otra entidad, **contáctala tú** por su app o número oficial para confirmar.\n\n"
+              "Si ya le diste clic o pusiste datos, dime «ya le di clic» y te guío.",
+        "en": "With an email like this:\n\n"
+              "1. **Don't click** links or open attachments.\n"
+              "2. **Don't reply** or send any data.\n"
+              "3. **Mark it as phishing** in your email and delete it.\n"
+              "4. If it mentions your bank or another organization, **contact them yourself** through their "
+              "official app or number.\n\n"
+              "If you already clicked or entered data, tell me “I clicked” and I'll guide you.",
+    },
+    "dudoso": {
+        "es": "Como no estoy seguro:\n\n"
+              "1. **No uses los enlaces ni los teléfonos del correo.**\n"
+              "2. **Verifica por tu cuenta:** abre tú la app o la página oficial, o llama al número oficial, y "
+              "pregunta si ese aviso es real.\n"
+              "3. Si te piden datos o dinero, **no los envíes** hasta confirmarlo.\n"
+              "4. Si resulta falso, márcalo como phishing.",
+        "en": "Since I'm not sure:\n\n"
+              "1. **Don't use the links or phone numbers in the email.**\n"
+              "2. **Verify on your own:** open the official app or website yourself, or call the official number, "
+              "and ask whether the notice is real.\n"
+              "3. If they ask for data or money, **don't send it** until you've confirmed.\n"
+              "4. If it turns out to be fake, mark it as phishing.",
+    },
+    "legitimo": {
+        "es": "Parece legítimo, así que puedes atenderlo con normalidad. Aun así, mantén buenas prácticas: si en algún "
+              "momento te pide pagos, contraseñas o datos personales, confírmalo por otro canal antes.",
+        "en": "It looks legitimate, so you can handle it normally. Still, keep good habits: if at any point it asks "
+              "for payments, passwords or personal data, confirm through another channel first.",
+    },
+    "general": {
+        "es": "Algunas reglas que siempre sirven:\n\n"
+              "- Desconfía de la **urgencia** («24 horas», «su cuenta será bloqueada»).\n"
+              "- Ninguna entidad seria te pide **contraseñas, PIN o datos de tarjeta** por correo.\n"
+              "- Entra a tu banco **escribiendo tú la dirección** o desde la app, nunca desde un enlace.\n"
+              "- Activa la **verificación en dos pasos**.\n\n"
+              "Si tienes un correo concreto, pégalo y lo reviso.",
+        "en": "Some rules that always help:\n\n"
+              "- Be wary of **urgency** (“24 hours”, “your account will be locked”).\n"
+              "- No legitimate organization asks for **passwords, PINs or card details** by email.\n"
+              "- Go to your bank by **typing the address yourself** or using the app, never from a link.\n"
+              "- Turn on **two-step verification**.\n\n"
+              "If you have a specific email, paste it and I'll check it.",
+    },
+}
+
+
+# ------------------------------------------------------------------ formato del análisis
+
+def porcentaje(p):
+    """Formato honesto: ningún modelo está 100 % seguro, así que los extremos se muestran como rango."""
+    if p >= 0.995:
+        return ">99 %"
+    if p < 0.005:
+        return "<1 %"
+    return f"{p:.0%}".replace("%", " %")
+
+
+def titulo_veredicto(analisis, idioma):
+    v, p = analisis["veredicto"], analisis["probabilidad_phishing"]
+    if v == "phishing":
+        fuerza = {"es": "Muy probablemente es phishing", "en": "This is very likely phishing"} if p >= 0.9 else \
+                 {"es": "Probablemente es phishing", "en": "This is probably phishing"}
+        return f"🚨 **{fuerza[idioma]} ({porcentaje(p)}).**"
+    if v == "dudoso":
+        t = {"es": "No estoy seguro: trátalo con cuidado", "en": "I'm not sure: handle it with care"}
+        return f"⚠️ **{t[idioma]}** ({'probabilidad de phishing' if idioma == 'es' else 'phishing probability'}: {porcentaje(p)})."
+    t = {"es": "Parece legítimo", "en": "This looks legitimate"}
+    return f"✅ **{t[idioma]}** ({'probabilidad de phishing' if idioma == 'es' else 'phishing probability'}: {porcentaje(p)})."
+
+
+def _lista_natural(elementos, idioma):
+    if len(elementos) <= 1:
+        return "".join(elementos)
+    y = " y " if idioma == "es" else " and "
+    return ", ".join(elementos[:-1]) + y + elementos[-1]
+
+
+def resumen_senales(analisis, idioma):
+    riesgo = [NOMBRES_INDICADOR[i["id"]][idioma] for i in analisis["indicadores"] if i["tipo"] == "riesgo"]
+    confianza = [NOMBRES_INDICADOR[i["id"]][idioma] for i in analisis["indicadores"] if i["tipo"] == "confianza"]
+    partes = []
+    if riesgo:
+        partes.append(("Lo que me hizo sospechar: " if idioma == "es" else "What made me suspicious: ")
+                      + _lista_natural(riesgo, idioma) + ".")
+    if confianza:
+        partes.append(("A su favor: " if idioma == "es" else "In its favor: ") + _lista_natural(confianza, idioma) + ".")
+    if not partes:
+        partes.append("No encontré señales concretas como enlaces, urgencia o pedidos de datos; me baso en el "
+                      "lenguaje del correo." if idioma == "es" else
+                      "I didn't find concrete signals like links, urgency or data requests; I'm going by the "
+                      "email's wording.")
+    return " ".join(partes)
+
+
+def lineas_indicadores(analisis, idioma):
+    """Para el expander "Señales que encontré"."""
+    if not analisis["indicadores"]:
+        return ["No encontré señales concretas." if idioma == "es" else "I didn't find concrete signals."]
+    return [f"{'🟢' if i['tipo'] == 'confianza' else '🔴'} {i['mensaje'][idioma]}" for i in analisis["indicadores"]]
+
+
+def _palabra_legible(termino, idioma):
+    marcadores = {"__url__": ("un enlace", "a link"), "__email__": ("una dirección de correo", "an email address"),
+                  "__num__": ("un número", "a number"), "__tel__": ("un teléfono", "a phone number")}
+    for marca, (es, en) in marcadores.items():
+        termino = termino.replace(marca, f"[{es if idioma == 'es' else en}]")
+    return termino
+
+
+def lineas_palabras(analisis, idioma, n=5):
+    """Para el expander "Palabras que más pesaron"."""
+    lineas = []
+    for clave, etiqueta in [("palabras_hacia_phishing", ("Hacia phishing", "Toward phishing")),
+                            ("palabras_hacia_legitimo", ("Hacia legítimo", "Toward legitimate"))]:
+        palabras = [f"`{_palabra_legible(p, idioma)}`" for p, _ in analisis[clave][:n]]
+        if palabras:
+            lineas.append(f"**{etiqueta[0] if idioma == 'es' else etiqueta[1]}:** " + ", ".join(palabras))
+    return lineas or ["(sin palabras destacadas)" if idioma == "es" else "(no notable words)"]
+
+
+def _respuesta_analisis(analisis, idioma, introduccion=None):
+    v = analisis["veredicto"]
+    encabezado = titulo_veredicto(analisis, idioma)
+    if introduccion:
+        aviso = ("Separé tu mensaje del correo y analicé solo el correo." if idioma == "es"
+                 else "I separated your message from the email and analyzed only the email.")
+        encabezado = f"_{aviso}_\n\n{encabezado}"
+    partes_cierre = [resumen_senales(analisis, idioma)]
+    if analisis["ajuste"]:
+        partes_cierre.append(MOTIVO_AJUSTE[analisis["ajuste"]][idioma])
+    partes_cierre += [RECOMENDACION[v][idioma], OFERTA[v][idioma]]
+    cierre = "\n\n".join(partes_cierre)
+    return Respuesta("correo_pegado" if not introduccion else "mensaje_mixto",
+                     f"{encabezado}\n\n{cierre}", analisis, encabezado, cierre, introduccion)
+
+
+def explicacion_detallada(analisis, idioma):
+    p = analisis["probabilidad_phishing"]
+    es = idioma == "es"
+    partes = [("Te explico cómo llegué a esa conclusión:" if es else "Here's how I reached that conclusion:")]
+    partes.append(
+        (f"**1. El modelo.** Es una regresión logística entrenada con más de 58.000 correos en inglés y español. "
+         f"Le asignó a este correo una probabilidad de phishing de **{porcentaje(p)}**. Entre 40 % y 60 % lo considero "
+         f"dudoso, porque ahí el modelo se equivoca mucho más.")
+        if es else
+        (f"**1. The model.** A logistic regression trained on over 58,000 emails in English and Spanish gave "
+         f"this email a **{porcentaje(p)}** phishing probability. Between 40% and 60% I treat it as doubtful, because "
+         f"that's where the model makes far more mistakes."))
+    partes.append(("**2. Las palabras que más pesaron** (cada palabra suma o resta según lo que aprendió el modelo):"
+                   if es else "**2. The words that weighed most** (each one pushes up or down based on what the model learned):")
+                  + "\n" + "\n".join(f"- {l}" for l in lineas_palabras(analisis, idioma)))
+    partes.append(("**3. Señales concretas que encontré:**" if es else "**3. Concrete signals I found:**")
+                  + "\n" + "\n".join(f"- {l}" for l in lineas_indicadores(analisis, idioma)))
+    if analisis["ajuste"]:
+        partes.append(("**4. Ajuste por reglas.** " if es else "**4. Rule-based adjustment.** ")
+                      + MOTIVO_AJUSTE[analisis["ajuste"]][idioma])
+    partes.append("_Recuerda que puedo equivocarme: solo veo el texto, no el remitente real ni a dónde llevan los "
+                  "enlaces._" if es else "_Keep in mind I can be wrong: I only see the text, not the real sender "
+                  "or where links lead._")
+    return "\n\n".join(partes)
+
+
+# ------------------------------------------------------------------ motor
+
+def _texto(clave, idioma, rng):
+    return rng.choice(TEXTOS[clave][idioma])
+
+
+def responder(mensaje, estado, rng=None):
+    """Procesa un mensaje del usuario, actualiza `estado` y devuelve una `Respuesta`."""
+    rng = rng or random.Random()
+    mensaje = str(mensaje or "")
+    if not mensaje.strip():
+        return Respuesta("vacio", _texto("vacio", estado.idioma, rng))
+
+    normal = normalizar(mensaje)
+
+    # 1. Prioridad: si el mensaje contiene un correo, se analiza aunque traiga saludo o preguntas.
+    introduccion, correo = separar_correo(mensaje, estado.esperando_correo)
+    if correo and not introduccion:
+        # Un mensaje largo sin señales de correo puede ser alguien contando lo que le pasó
+        # ("ya le di clic y puse mi contraseña..."): en ese caso manda la intención.
+        intencion_previa = detectar_intencion(normal, Estado())
+        if (not _tiene_senales_correo(mensaje)
+                and intencion_previa in {"ya_hice_clic", "por_que", "que_hago", "reportar"}):
+            correo = None
+    if correo:
+        if introduccion:
+            estado.idioma = detectar_idioma(introduccion, por_defecto=estado.idioma)
+        elif estado.ultimo_analisis is None and not estado.esperando_correo:
+            estado.idioma = detectar_idioma(correo, por_defecto=estado.idioma)  # primer mensaje: idioma del correo
+        analisis = analizar_correo(correo)
+        if not analisis["texto_suficiente"]:
+            estado.esperando_correo = True
+            return Respuesta("correo_corto", _texto("correo_corto", estado.idioma, rng))
+        estado.ultimo_analisis, estado.esperando_correo = analisis, False
+        estado.oferta = "que_hago" if analisis["veredicto"] != "legitimo" else "otro_correo"
+        return _respuesta_analisis(analisis, estado.idioma, introduccion)
+
+    # 2. Si no hay correo, se busca la intención.
+    estado.idioma = detectar_idioma(mensaje, por_defecto=estado.idioma)
+    idioma = estado.idioma
+    intencion = detectar_intencion(normal, estado)
+    estado.oferta = None
+
+    if intencion in {"quiere_analizar", "otro_correo"}:
+        estado.esperando_correo = True
+        if intencion == "otro_correo":
+            estado.ultimo_analisis = None
+        return Respuesta(intencion, _texto(intencion, idioma, rng))
+
+    if intencion == "por_que":
+        if not estado.ultimo_analisis:
+            return Respuesta("por_que", _texto("sin_analisis", idioma, rng))
+        estado.oferta = "que_hago" if estado.ultimo_analisis["veredicto"] != "legitimo" else None
+        return Respuesta("por_que", explicacion_detallada(estado.ultimo_analisis, idioma))
+
+    if intencion == "que_hago":
+        clave = estado.ultimo_analisis["veredicto"] if estado.ultimo_analisis else "general"
+        return Respuesta("que_hago", QUE_HAGO[clave][idioma])
+
+    if intencion == "ya_hice_clic":
+        return Respuesta("ya_hice_clic", PASOS_INCIDENTE[idioma])
+
+    if intencion == "reportar":
+        return Respuesta("reportar", REPORTAR[idioma])
+
+    if intencion == "saludo" and estado.esperando_correo:
+        return Respuesta("saludo", _texto("quiere_analizar", idioma, rng))
+
+    if intencion == "fuera_de_tema" and estado.esperando_correo:
+        # Esperábamos un correo y llegó un texto corto que no es una intención: puede ser un
+        # correo incompleto o una pregunta fuera de tema, así que la respuesta cubre ambos casos.
+        return Respuesta("fuera_de_tema", _texto("fuera_de_tema_esperando", idioma, rng))
+
+    return Respuesta(intencion, _texto(intencion, idioma, rng))

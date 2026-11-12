@@ -155,9 +155,15 @@ _FRECUENTES_EN = {
 }
 
 
-def detectar_idioma(texto):
-    """Devuelve "es" o "en". Ante empate o texto sin pistas, asume español (el público del bot)."""
+def detectar_idioma(texto, por_defecto="es"):
+    """Devuelve "es" o "en" según qué idioma tiene más palabras frecuentes.
+
+    Si hay empate o no hay pistas (por ejemplo "ok"), devuelve `por_defecto`. El chatbot
+    pasa el idioma actual de la conversación, para no cambiar de idioma por un mensaje corto.
+    """
     palabras = re.findall(r"[a-z]+", _quitar_tildes(str(texto).lower()))
     es = sum(p in _FRECUENTES_ES for p in palabras)
     en = sum(p in _FRECUENTES_EN for p in palabras)
+    if es == en:
+        return por_defecto
     return "en" if en > es else "es"
