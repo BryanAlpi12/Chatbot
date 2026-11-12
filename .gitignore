@@ -8,6 +8,7 @@ __pycache__/
 # Datasets pesados (se descargan aparte, ver data/README.md)
 data/*
 !data/casos_prueba.csv
+!data/casos_pruebas2.csv
 !data/README.md
 
 # Registro de monitoreo de la app (puede crecer y es local)

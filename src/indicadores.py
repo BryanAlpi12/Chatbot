@@ -48,8 +48,8 @@ _RE_URL = re.compile(
 # Enlaces que no aparecen como URL: marcadores de correos copiados o anonimizados ("[enlace]")
 # y frases que remiten a un enlace que el texto pegado ya no muestra ("ingrese a este enlace").
 _RE_ENLACE_OCULTO = re.compile(
-    r"\[(?:enlace|link|url|aqui|here)\]"
-    r"|\b(?:este|el siguiente|siguiente) (?:enlace|link|vinculo)\b"
+    r"\[[^\]\n]{0,30}\b(?:enlace|link|url|vinculo|aqui|here)\b[^\]\n]{0,30}\]"
+    r"|\b(?:este|el siguiente|siguiente) (?:enlace|link|vinculo)\b|\b(?:verification|following|this) link\b"
     r"|\b(?:haga|haz|de|da) clic (?:aqui|en el enlace|en este enlace)\b|\bclick (?:here|the link|this link)\b"
 )
 
@@ -149,6 +149,11 @@ _URGENCIA = (
     r"|\bdejara de (?:recibir|funcionar)\b|\bse eliminara\b"
     r"|\burgent\b|\bimmediately\b|\bwithin (?:24|48|72) hours\b|\bsuspended\b|\blocked\b|\bexpires?\b"
     r"|\bfinal notice\b|\bact now\b|\bpermanently (?:closed|suspended|deleted)\b"
+    # amenazas de consecuencia y apuro (agregadas tras las pruebas con correos bien redactados)
+    r"|\bsuspension\b|\brestringid[oa]\b|\brestricted\b|\binaccesibles?\b|\binaccessible\b"
+    r"|\bperder(?:a|an)? (?:el )?acceso\b|\blos(?:e|ing) (?:your )?access\b|\bpodria afectar\b"
+    r"|\bmay result in\b|\bcould result in\b|\bfailure to\b|\blo (?:antes|mas pronto) posible\b"
+    r"|\bas soon as possible\b|\bantes del cierre\b|\bwithin \d+ (?:hours|days)\b"
 )
 
 # Datos que una entidad seria no pide por correo
@@ -158,6 +163,8 @@ _DATOS_SENSIBLES = (
     r"|\btoken\b|\bcedula\b|\biban\b|numero de cuenta|datos bancarios|datos personales|datos de (?:su|tu) tarjeta"
     r"|password|credit card|card number|verification code|security code|social security|\bssn\b"
     r"|bank account|account number|login credentials|banking details"
+    r"|informacion (?:personal|bancaria)|(?:su|tu) identidad|personal (?:information|details|data)"
+    r"|bank(?:ing)? (?:information|details)|your identity"
 )
 _VERBOS_PEDIDO = (
     r"envie|envia|enviar|responda|responde|responder|proporcione|proporciona|confirme|confirma|confirmar"
@@ -210,7 +217,25 @@ _ADJUNTOS = (
 _CANAL_OFICIAL = (
     r"(?:pagina|sitio|portal|aplicacion|app) (?:web )?oficial|aplicacion movil|banca en linea"
     r"|numero que aparece (?:en|al reverso de) (?:su|tu) tarjeta|(?:sucursal|oficina)(?:es)? mas cercana"
-    r"|escribiendo (?:usted|tu) mism[oa] la direccion|official (?:website|app)|number on the back of your card"
+    r"|escribiendo (?:usted|tu) mism[oa] la direccion|official (?:website|app|application|telephone|phone)"
+    r"|number on the back of your card|canales? oficiales?|directamente (?:a|en|desde) (?:nuestra|la|su) (?:aplicacion|app|pagina)"
+    r"|ingresando directamente|official channels?|(?:opening|open) our (?:app|application) directly"
+)
+
+# Señal de confianza: el correo dice expresamente que no tienes que hacer nada
+_SIN_ACCION = (
+    r"no (?:necesita|necesitas|tiene que|tienes que|es necesario) (?:hacer|realizar) (?:nada|ninguna accion)"
+    r"|no se requiere (?:ninguna )?accion|no action is required|no further action|no action (?:is )?needed"
+)
+
+# Secretismo: pedir discreción o evitar los canales normales es típico del fraude del CEO
+# Solo PEDIDOS de discreción: la palabra "confidencial" suelta aparece en los avisos legales
+# al pie de muchos correos corporativos legítimos, así que no basta.
+_SECRETISMO = (
+    r"\bconfidential (?:business )?(?:matter|request|task|project)\b|\b(?:asunto|tema|encargo) confidencial\b"
+    r"|\bkeep (?:this|it) (?:confidential|between us|private)\b|\b(?:mantenga|mantengalo|manten|mantenlo) (?:esto |en )?(?:confidencial|reserva|secreto)\b"
+    r"|\bno (?:lo|se lo) (?:comente|comentes|digas|diga)\b|\bdo not (?:tell|mention this to)\b|\bdiscrecion\b|\bbe discreet\b"
+    r"|\b(?:cannot|can t|no puedo|no podemos) (?:discuss|talk about|hablar|comentar|discutir)\b"
 )
 
 
@@ -270,6 +295,22 @@ def _indicadores_texto(texto):
             "Don't open it if you weren't expecting it.",
             ev))
 
+    if (ev := _buscar(_SECRETISMO, t)):
+        resultado.append(_indicador(
+            "secretismo", "riesgo",
+            f"Pide discreción o evitar los canales habituales («{ev[0]}»). Es típico del fraude que suplanta a un "
+            "jefe o directivo: confírmalo hablando directamente con esa persona.",
+            f"It asks for secrecy or to avoid the usual channels (“{ev[0]}”). This is typical of CEO fraud: "
+            "confirm by talking to that person directly.",
+            ev))
+
+    if (ev := _buscar(_SIN_ACCION, t)):
+        resultado.append(_indicador(
+            "sin_accion", "confianza",
+            f"Dice expresamente que no tienes que hacer nada («{ev[0]}»). El phishing casi siempre te pide actuar.",
+            f"It explicitly says you don't need to do anything (“{ev[0]}”). Phishing almost always asks you to act.",
+            ev))
+
     if (ev := _buscar(_CANAL_OFICIAL, t)):
         resultado.append(_indicador(
             "canal_oficial", "confianza",
@@ -296,6 +337,12 @@ def ids(indicadores):
 
 # Umbral por debajo del cual un "phishing" del modelo se considera poco seguro para R2
 CONFIANZA_ALTA = 0.90
+# Señales de riesgo que cuentan para R2 y R3 (el saludo genérico queda fuera: es muy común en avisos reales)
+SENALES_FUERTES = {"enlaces", "enlace_sospechoso", "enlace_enganoso", "urgencia", "solicita_datos",
+                   "premio_dinero", "adjunto", "secretismo"}
+# Para R3: lo que el estafador quiere (datos o silencio) y cómo presiona para conseguirlo
+NUCLEO_ENGANO = {"solicita_datos", "secretismo"}
+SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_enganoso", "adjunto"}
 
 
 def ajustar_veredicto(veredicto_modelo, prob, indicadores):
@@ -309,19 +356,30 @@ def ajustar_veredicto(veredicto_modelo, prob, indicadores):
         texto suene normal (caso de RR. HH.). La versión amplia ("ingrese su contraseña") se
         muestra como explicación, pero no activa R1: en el conjunto de prueba movía 26 correos
         legítimos a "dudoso" sin atrapar ningún phishing.
-    R2, atenuar: si el modelo dijo phishing con menos de 90 %, pero el correo no tiene
-        enlaces, ni pide datos, ni menciona adjuntos, y remite a un canal oficial, pasa a
-        "dudoso". Sin enlace ni pedido de datos no hay forma de robar nada; el texto solo
-        "suena" a banco (caso del aviso legítimo del estado de cuenta).
+    R2, atenuar: si el modelo dijo phishing con menos de 90 %, pero el correo no tiene ninguna
+        señal de riesgo fuerte (enlaces, pedido de datos, adjuntos, urgencia, premios ni secretismo)
+        y además remite a un canal oficial o dice que no hay que hacer nada, pasa a "dudoso". Sin
+        enlace ni pedido de datos no hay forma de robar nada; el texto solo "suena" a banco
+        (caso del aviso legítimo del estado de cuenta).
+    R3, escalar (la opción B del plan, generalizada): si el modelo dijo legítimo pero el correo
+        combina el núcleo del engaño (pide datos o pide secreto) con una señal de presión
+        (urgencia, premio, enlace sospechoso o adjunto), pasa a "dudoso". Cubre el phishing bien
+        redactado que el modelo no reconoce porque no se parece a los correos de entrenamiento
+        (fraude del CEO, ofertas laborales falsas). Una primera versión que aceptaba cualquier
+        par de señales mandaba a "dudoso" a 1 de cada 4 legítimos en español; por eso se exige
+        esta combinación concreta.
 
     Devuelve (veredicto_final, motivo). El motivo es None si no hubo ajuste.
     """
     encontrados = ids(indicadores)
+    fuertes = encontrados & SENALES_FUERTES
     pide_por_correo = any(i["id"] == "solicita_datos" and i.get("por_correo") for i in indicadores)
     if veredicto_modelo != "phishing" and pide_por_correo:
         return "dudoso", "R1"
-    if (veredicto_modelo == "phishing" and prob < CONFIANZA_ALTA
-            and "canal_oficial" in encontrados
-            and not encontrados & {"enlaces", "enlace_sospechoso", "enlace_enganoso", "solicita_datos", "adjunto"}):
+    if (veredicto_modelo == "phishing" and prob < CONFIANZA_ALTA and not fuertes
+            and encontrados & {"canal_oficial", "sin_accion"}):
         return "dudoso", "R2"
+    if (veredicto_modelo == "legitimo" and encontrados & NUCLEO_ENGANO
+            and (encontrados - NUCLEO_ENGANO) & SENALES_PRESION):
+        return "dudoso", "R3"
     return veredicto_modelo, None

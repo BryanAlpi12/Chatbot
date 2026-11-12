@@ -54,6 +54,18 @@ CASOS = [
     ("canal_oficial",
      "Ingrese desde la aplicación móvil o la página oficial del banco.",
      "Ingrese desde el siguiente formulario."),
+    ("canal_oficial",
+     "Si no reconoce esta actividad, comuníquese mediante los canales oficiales.",
+     "Si no reconoce esta actividad, responda a este mensaje."),
+    ("enlaces",                                  # marcadores de enlace con otro texto
+     "Please review your account using the link below:\n[FICTIONAL-LINK]",
+     "Please review your account in the app."),
+    ("secretismo",
+     "I need your help with a confidential business matter. I cannot discuss the details by phone.",
+     "This email and any attachments are confidential and intended solely for the addressee."),
+    ("sin_accion",
+     "No action is required from your side.",
+     "Action is required: confirm your account."),
 ]
 
 
@@ -110,3 +122,20 @@ def test_casos_dificiles_quedan_como_dudoso(caso):
     resultado = analizar_correo(casos.loc[caso, "texto"])
     assert resultado["veredicto"] == "dudoso"
     assert resultado["indicadores"], "debe explicar con al menos un indicador"
+
+
+def test_r3_nucleo_del_engano_mas_presion_pasa_a_dudoso():
+    ind = detectar_indicadores("Congratulations! You have been selected. Provide your personal information "
+                               "as soon as possible.")
+    assert ajustar_veredicto("legitimo", 0.30, ind) == ("dudoso", "R3")
+
+
+def test_r3_no_se_activa_sin_pedido_de_datos_ni_secreto():
+    # urgencia + premio, pero no pide datos ni secreto: R3 no aplica
+    ind = detectar_indicadores("Your refund was processed immediately.")
+    assert ajustar_veredicto("legitimo", 0.20, ind) == ("legitimo", None)
+
+
+def test_r2_no_atenua_si_hay_urgencia():
+    ind = detectar_indicadores("Consulte desde la aplicación móvil. Su cuenta será bloqueada en 24 horas.")
+    assert ajustar_veredicto("phishing", 0.80, ind) == ("phishing", None)

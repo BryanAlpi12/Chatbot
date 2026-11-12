@@ -164,3 +164,34 @@ def test_fuera_de_tema_mientras_espera_un_correo(rng):
 def test_porcentajes_extremos_no_dicen_100():
     from src.conversacion import porcentaje
     assert porcentaje(0.9996) == ">99 %" and porcentaje(0.001) == "<1 %" and porcentaje(0.84) == "84 %"
+
+
+# ---------------------------------------------------------------- correos de "pruebas 2"
+
+PRUEBAS2 = pd.read_csv(RAIZ / "data" / "casos_pruebas2.csv")
+
+
+@pytest.mark.parametrize("texto", ["Hello,\nWe attempted to deliver your package today, but additional information "
+                                   "is required.\nPlease confirm your delivery details.\n[FICTIONAL-LINK]\nThank you",
+                                   "Buenos días:\nNuestro sistema registra una factura pendiente asociada a su cuenta. "
+                                   "Le solicitamos revisar el documento adjunto.\nDepartamento de Cobros"])
+def test_saludo_inicial_no_se_separa_del_correo(texto, rng):
+    r = responder(texto, Estado(), rng)
+    assert r.intencion == "correo_pegado" and r.introduccion is None
+
+
+def test_todos_los_correos_de_pruebas2_se_analizan(rng):
+    for _, caso in PRUEBAS2.iterrows():
+        r = responder(caso["texto"], Estado(), rng)
+        assert r.analisis is not None, caso["id"]
+
+
+def test_regresion_pruebas2(rng):
+    """Línea base al 11/11/2026: 20 correctos, 11 dudosos y 3 errores (P07, P10, L12).
+    Si un cambio empeora esto, el test falla."""
+    errores = []
+    for _, caso in PRUEBAS2.iterrows():
+        v = responder(caso["texto"], Estado(), rng).analisis["veredicto"]
+        if v not in (caso["esperado"], "dudoso"):
+            errores.append(caso["id"])
+    assert len(errores) <= 3, errores

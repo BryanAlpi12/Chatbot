@@ -1,0 +1,163 @@
+id,idioma,esperado,texto
+P01,en,phishing,"Dear Customer,
+We detected unusual activity on your account. Your access has been temporarily restricted.
+Please review your account information using the verification link below:
+[FICTIONAL-LINK]
+Failure to complete this process may result in permanent account suspension. Security Department"
+P02,en,phishing,"Hello,
+We attempted to deliver your package today, but additional information is required.
+Please confirm your delivery details to arrange another delivery attempt.
+[FICTIONAL-LINK]
+Thank you, Delivery Support Team"
+P03,en,phishing,"Dear Customer,
+A transaction requiring your attention has been detected on your account.
+Please review this notification through your bank's official application.
+If you do not recognize this activity, contact your bank using its official telephone number.
+Account Security Team"
+P04,en,phishing,"Your password will expire today.
+To avoid losing access to your services, please confirm your account information immediately.
+[FICTIONAL-LINK]
+IT Support"
+P05,en,phishing,"Dear Applicant,
+Congratulations! You have been selected for a remote position with our company.
+Before receiving your employment contract, you must complete a registration process and provide personal information.
+Please respond as soon as possible.
+Human Resources Department"
+P06,en,phishing,"Dear Customer,
+Our records indicate that your invoice is overdue.
+Please review the attached payment notice and resolve the outstanding balance immediately to avoid additional charges.
+Billing Department"
+P07,en,phishing,"Hello Employee,
+Our payroll department has identified an issue with your latest salary record.
+Please review your employee information before the next payment cycle.
+[FICTIONAL-LINK]
+Payroll Administration"
+P08,en,phishing,"Congratulations!
+Your email address has been selected as the winner of our monthly customer giveaway.
+To claim your reward, complete the verification process within 24 hours.
+Promotional Department"
+P09,en,phishing,"Hello,
+I need your assistance with a confidential business matter.
+Please review this request and confirm your availability as soon as possible. I cannot discuss the details through the usual channels.
+Regards, Executive Office"
+P10,en,phishing,"Dear User,
+Your cloud storage subscription has reached its limit.
+Some of your files may become inaccessible unless you review your storage plan.
+Please review your account status.
+Cloud Support"
+P11,es,phishing,"Estimado cliente:
+Hemos detectado movimientos inusuales en su cuenta bancaria.
+Por motivos de seguridad, su acceso ha sido restringido temporalmente.
+Debe revisar la información de su cuenta para recuperar el acceso.
+Departamento de Seguridad"
+P12,es,phishing,"Estimado usuario:
+Su paquete no pudo ser entregado debido a información incompleta en la dirección.
+Necesitamos que revise sus datos para programar una nueva entrega.
+Atentamente,
+Departamento de Entregas"
+P13,es,phishing,"Buenos días:
+Nuestro sistema registra una factura pendiente asociada a su cuenta.
+Le solicitamos revisar el documento adjunto y realizar la gestión correspondiente para evitar cargos adicionales.
+Departamento de Cobros"
+P14,es,phishing,"¡Felicidades!
+Su dirección de correo electrónico ha sido seleccionada para recibir un premio especial.
+Para reclamarlo, necesitamos confirmar algunos datos personales.
+Tiene 24 horas para completar el proceso.
+Departamento de Promociones"
+P15,es,phishing,"Estimado usuario:
+Hemos identificado varios intentos de acceso a su cuenta desde dispositivos desconocidos.
+Le recomendamos verificar su identidad inmediatamente para proteger su información.
+Equipo de Soporte Técnico"
+P16,es,phishing,"Buenas tardes:
+Hemos revisado su perfil y queremos ofrecerle una oportunidad de trabajo remoto.
+Para continuar con el proceso de contratación, necesitamos que complete un formulario con información personal.
+La oferta estará disponible durante las próximas 24 horas.
+Recursos Humanos"
+P17,es,phishing,"Estimado colaborador:
+Debido a una actualización del sistema interno, todos los empleados deben verificar sus datos antes del cierre de mes.
+La falta de actualización podría afectar el acceso a los servicios internos.
+Departamento de Recursos Humanos"
+P18,es,phishing,"Estimado cliente:
+Nuestro sistema indica que existe un saldo a su favor.
+Para procesar el reembolso, necesitamos confirmar sus datos bancarios.
+Gracias por su colaboración. Departamento Financiero"
+P19,en,phishing,"Hello,
+As part of our regular security review, we identified an account that requires additional verification.
+Please contact the IT department through the established internal support channel.
+Thank you,
+IT Administration"
+P20,es,phishing,"Estimado proveedor:
+Le informamos que estamos realizando una actualización de nuestros registros administrativos.
+Para evitar inconvenientes en futuros pagos, necesitamos que confirme la información bancaria registrada.
+Departamento de Finanzas"
+L01,en,legitimo,"Hello Team,
+This is a reminder that our project review meeting is scheduled for Thursday at 10:00 AM.
+We will discuss the current development progress, pending tasks, and upcoming milestones.
+Please bring your latest updates.
+Best regards, Project Coordinator"
+L02,en,legitimo,"Hello,
+Thank you for your purchase.
+Your order has been successfully registered. You can review your purchase details in your account by opening our application directly.
+Order reference: ORD-2026-1045
+Customer Support"
+L03,en,legitimo,"Hello,
+This email confirms that your account password was recently changed.
+If you made this change, no further action is required.
+If you did not make this change, contact our support team through the official website.
+Security Team"
+L04,en,legitimo,"Dear Applicant,
+Thank you for your application.
+We would like to invite you to an interview next Wednesday at 2:00 PM.
+The interview will take place through our previously established recruitment platform.
+Please reply to confirm your availability.
+Best regards, Recruitment Team"
+L05,en,legitimo,"Dear User,
+We would like to inform you that scheduled maintenance will take place on Saturday between 11:00 PM and 1:00 AM.
+Some services may be temporarily unavailable during this period.
+No action is required from your side.
+Technical Support"
+L06,en,legitimo,"Hello,
+Your monthly subscription payment has been successfully processed.
+Amount: $12.99 Status: Paid Billing period: November 2026
+You can review your billing history in your account settings.
+Thank you for your continued support."
+L07,es,legitimo,"Buenos días:
+Les confirmamos que la reunión de seguimiento del proyecto se realizará el próximo jueves a las 9:00 a. m.
+Durante la sesión revisaremos los avances, las tareas pendientes y los próximos entregables.
+Saludos, Coordinación del Proyecto"
+L08,es,legitimo,"Estimado cliente:
+Le confirmamos que su compra ha sido registrada correctamente.
+Número de pedido: ORD-2026-2048.
+Puede consultar el estado de su pedido ingresando directamente a nuestra aplicación.
+Gracias por su preferencia. Servicio al Cliente"
+L09,es,legitimo,"Hola:
+Le informamos que la contraseña de su cuenta fue modificada correctamente.
+Si usted realizó este cambio, no necesita hacer nada más.
+Si no reconoce esta actividad, comuníquese con nuestro equipo de soporte mediante los canales oficiales.
+Seguridad Informática"
+L10,es,legitimo,"Estimado candidato:
+Gracias por participar en nuestro proceso de selección.
+Nos gustaría coordinar una entrevista para el próximo martes a las 10:30 a. m.
+La entrevista se realizará mediante la plataforma que utilizamos habitualmente para nuestros procesos de contratación.
+Quedamos atentos a su confirmación.
+Atentamente, Departamento de Recursos Humanos"
+L11,es,legitimo,"Estimados usuarios:
+Les comunicamos que el próximo domingo realizaremos trabajos de mantenimiento en nuestros sistemas.
+El servicio podría presentar interrupciones entre las 2:00 a. m. y las 4:00 a. m.
+No es necesario realizar ninguna acción.
+Departamento de Tecnología"
+L12,es,legitimo,"Estimado cliente:
+Confirmamos que hemos recibido correctamente su pago correspondiente al período de noviembre.
+Monto recibido: 25.000.₡
+Estado: Procesado.
+Puede consultar sus comprobantes desde su cuenta habitual.
+Saludos cordiales, Departamento de Facturación"
+L13,en,legitimo,"Hello Team,
+Our IT department will perform routine maintenance on the internal network this Friday.
+The maintenance window is scheduled from 8:00 PM to 10:00 PM.
+No action is required from employees.
+Regards, IT Department"
+L14,es,legitimo,"Estimados colaboradores:
+Les informamos que durante esta semana se actualizarán los registros administrativos de la empresa.
+Cualquier consulta puede dirigirse al departamento correspondiente mediante los canales internos habituales.
+Saludos, Administración"

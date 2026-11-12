@@ -62,7 +62,7 @@ _RE_SENALES_CORREO = re.compile(
     r"^\s*(?:asunto|de|para|fecha|from|to|subject|date)\s*:"                     # encabezados
     r"|\b(?:estimad[oa]s?|querid[oa]s?|apreciad[oa]s?|dear)\b"                     # saludo formal
     r"|\b(?:atentamente|cordialmente|saludos cordiales|best regards|kind regards|sincerely)\b"  # firma
-    r"|\[(?:enlace|link)\]",
+    r"|\[[^\]\n]{0,30}\b(?:enlace|link|url)\b[^\]\n]{0,30}\]",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -70,7 +70,10 @@ _RE_SENALES_CORREO = re.compile(
 def _tiene_senales_correo(texto):
     sin_tildes = unicodedata.normalize("NFKD", texto)
     sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
-    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto))
+    lineas = [l for l in texto.splitlines() if l.strip()]
+    # Varias líneas (saludo, cuerpo, firma) es la forma típica de un correo pegado
+    estructura = len(lineas) >= 3 and len(texto.split()) >= 12
+    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto) or estructura)
 
 
 def parece_correo(texto, esperando=False):
@@ -88,9 +91,11 @@ def parece_correo(texto, esperando=False):
     return False
 
 
+# La introducción debe pedir un análisis. Un saludo solo ("Hello,", "Buenos días:") NO cuenta:
+# casi todos los correos empiezan así, y separarlo sería cortar el propio correo.
 _RE_INTRO = (
-    r"\b(?:hola|buenas|buenos dias|hey|hi|hello|me llego|me lleg|recibi|me mandaron|me enviaron|mira|revisa|"
-    r"revisame|analiza|esto|este correo|este mensaje|lo siguiente|es phishing|es real|sera real|es falso|"
+    r"\b(?:me llego|me lleg|recibi|me mandaron|me enviaron|mira esto|revisa|revisame|analiza|"
+    r"este correo|este mensaje|es phishing|es real|sera real|es falso|es estafa|"
     r"i got|i received|got this|check this|is this|look at this|this email)\b"
 )
 
@@ -252,6 +257,8 @@ NOMBRES_INDICADOR = {
     "saludo_generico": {"es": "saludo genérico", "en": "a generic greeting"},
     "adjunto": {"es": "un adjunto", "en": "an attachment"},
     "canal_oficial": {"es": "remite a un canal oficial", "en": "refers to an official channel"},
+    "sin_accion": {"es": "no te pide hacer nada", "en": "doesn't ask you to do anything"},
+    "secretismo": {"es": "pide discreción o evitar canales normales", "en": "asks for secrecy or to avoid normal channels"},
 }
 
 RECOMENDACION = {
@@ -290,9 +297,13 @@ MOTIVO_AJUSTE = {
            "en": "The model alone saw it as legitimate, but **it asks you to send sensitive data by email**, which "
                  "is enough to be suspicious."},
     "R2": {"es": "El texto se parece al phishing, pero **no trae enlaces ni pide datos, y te remite a canales "
-                 "oficiales**, algo típico de los avisos reales.",
+                 "oficiales o no te pide hacer nada**, algo típico de los avisos reales.",
            "en": "The text resembles phishing, but **it has no links, asks for no data and refers you to official "
                  "channels**, which is typical of real notices."},
+    "R3": {"es": "El modelo por sí solo lo veía legítimo, pero **junta varias señales de riesgo a la vez**, y eso "
+                 "es motivo suficiente para verificar antes de actuar.",
+           "en": "The model alone saw it as legitimate, but **it combines several risk signals at once**, which is "
+                 "reason enough to verify before acting."},
 }
 
 PASOS_INCIDENTE = {
