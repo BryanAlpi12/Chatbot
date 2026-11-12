@@ -15,7 +15,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from src.clasificador import analizar_correo
-from src.indicadores import extraer_urls
+from src.indicadores import SENALES_FUERTES, detectar_indicadores, extraer_urls
 from src.preprocesamiento import detectar_idioma
 
 # Un mensaje con al menos estas palabras se trata como correo aunque no tenga otras señales.
@@ -41,6 +41,7 @@ class Respuesta:
     encabezado: str = ""           # para la UI: veredicto (va antes de la barra de probabilidad)
     cierre: str = ""               # para la UI: recomendación y oferta (va al final)
     introduccion: str | None = None  # frase del usuario separada del correo (mensaje mixto)
+    correo: str | None = None        # texto exacto que se analizó (solo en memoria: el registro guarda su huella)
 
 
 # ------------------------------------------------------------------ utilidades de texto
@@ -67,13 +68,22 @@ _RE_SENALES_CORREO = re.compile(
 )
 
 
+# Solo el saludo ignora mayúsculas; el nombre debe empezar con mayúscula ("Hola Laura," sí; "hola amigo," no)
+_RE_SALUDO_CON_NOMBRE = re.compile(
+    r"(?i:hola|buenos d[ií]as|buenas tardes|buen d[ií]a|hi|hello|dear|good morning)\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+\s*[,:]")
+
+
 def _tiene_senales_correo(texto):
     sin_tildes = unicodedata.normalize("NFKD", texto)
     sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
     lineas = [l for l in texto.splitlines() if l.strip()]
     # Varias líneas (saludo, cuerpo, firma) es la forma típica de un correo pegado
     estructura = len(lineas) >= 3 and len(texto.split()) >= 12
-    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto) or estructura)
+    # Empieza como una carta: saludo + nombre propio + coma ("Hola Laura,", "Hi Mark,")
+    carta = _RE_SALUDO_CON_NOMBRE.match(texto.strip()) is not None
+    # Trae señales de riesgo (premio, pedido de datos, urgencia...): nadie le escribe así a un chatbot
+    riesgo = bool({i["id"] for i in detectar_indicadores(texto)} & SENALES_FUERTES)
+    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto) or estructura or carta or riesgo)
 
 
 def parece_correo(texto, esperando=False):
@@ -482,7 +492,7 @@ def lineas_palabras(analisis, idioma, n=5):
     return lineas or ["(sin palabras destacadas)" if idioma == "es" else "(no notable words)"]
 
 
-def _respuesta_analisis(analisis, idioma, introduccion=None):
+def _respuesta_analisis(analisis, idioma, introduccion=None, correo=None):
     v = analisis["veredicto"]
     encabezado = titulo_veredicto(analisis, idioma)
     if introduccion:
@@ -495,7 +505,7 @@ def _respuesta_analisis(analisis, idioma, introduccion=None):
     partes_cierre += [RECOMENDACION[v][idioma], OFERTA[v][idioma]]
     cierre = "\n\n".join(partes_cierre)
     return Respuesta("correo_pegado" if not introduccion else "mensaje_mixto",
-                     f"{encabezado}\n\n{cierre}", analisis, encabezado, cierre, introduccion)
+                     f"{encabezado}\n\n{cierre}", analisis, encabezado, cierre, introduccion, correo)
 
 
 def explicacion_detallada(analisis, idioma):
@@ -559,7 +569,7 @@ def responder(mensaje, estado, rng=None):
             return Respuesta("correo_corto", _texto("correo_corto", estado.idioma, rng))
         estado.ultimo_analisis, estado.esperando_correo = analisis, False
         estado.oferta = "que_hago" if analisis["veredicto"] != "legitimo" else "otro_correo"
-        return _respuesta_analisis(analisis, estado.idioma, introduccion)
+        return _respuesta_analisis(analisis, estado.idioma, introduccion, correo)
 
     # 2. Si no hay correo, se busca la intención.
     estado.idioma = detectar_idioma(mensaje, por_defecto=estado.idioma)

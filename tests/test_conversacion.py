@@ -195,3 +195,11 @@ def test_regresion_pruebas2(rng):
         if v not in (caso["esperado"], "dudoso"):
             errores.append(caso["id"])
     assert len(errores) <= 2, errores
+
+
+@pytest.mark.parametrize("texto", [
+    "Hola Laura, te envío la presentación del avance del proyecto para que la revises antes del jueves.",
+    "Felicidades, ganó un premio de $5.000. Haga clic aquí y envíe sus datos bancarios para reclamarlo.",
+])
+def test_correos_cortos_sin_encabezados_se_analizan(texto, rng):
+    assert responder(texto, Estado(), rng).intencion == "correo_pegado"
