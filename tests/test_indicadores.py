@@ -1,0 +1,112 @@
+"""Cada indicador con un ejemplo que debe activarlo y uno que no, más las reglas R1 y R2."""
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from src.clasificador import analizar_correo
+from src.indicadores import ajustar_veredicto, detectar_indicadores, ids
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+# (indicador, texto que lo activa, texto que no)
+CASOS = [
+    ("enlaces",
+     "Revise su factura en https://www.ice.go.cr/facturas",
+     "Te espero mañana en la oficina para revisar la factura."),
+    ("enlaces",                                  # enlace mencionado sin URL visible
+     "Ingrese a este enlace para validar sus datos.",
+     "Ingrese a la oficina por la puerta principal."),
+    ("enlace_sospechoso",
+     "Verifique en http://bit.ly/3xYz9 su cuenta",
+     "Verifique en https://www.bncr.fi.cr su cuenta"),
+    ("enlace_sospechoso",
+     "Ingrese a http://192.168.10.5/login",
+     "Ingrese a https://www.ucr.ac.cr"),
+    ("enlace_enganoso",
+     '<a href="http://robo-datos.xyz/bcr">https://www.bancobcr.com</a>',
+     '<a href="https://www.bancobcr.com/login">https://www.bancobcr.com</a>'),
+    ("urgencia",
+     "Su cuenta será suspendida en 24 horas si no actúa.",
+     "Le recordamos que la reunión es el jueves."),
+    ("urgencia",
+     "URGENT: your account has been locked.",
+     "Thanks for the update, see you on Monday."),
+    ("solicita_datos",
+     "Por favor confirme su usuario y contraseña en el formulario.",
+     "Nunca le solicitaremos su contraseña por correo."),
+    ("solicita_datos",
+     "Please verify your identity and enter your credit card number.",
+     "Your credit card statement is available in the app."),
+    ("premio_dinero",
+     "¡Felicidades! Usted ganó un premio de $5.000.",
+     "Adjunto el informe del trimestre."),
+    ("saludo_generico",
+     "Estimado cliente, le informamos que...",
+     "Hola Laura, te envío la presentación."),
+    ("saludo_generico",
+     "Dear customer, we noticed unusual activity.",
+     "Dear Mark, thanks for the report."),
+    ("adjunto",
+     "Descargue el archivo factura_octubre.zip y ábralo.",
+     "La factura llegará por correo postal."),
+    ("canal_oficial",
+     "Ingrese desde la aplicación móvil o la página oficial del banco.",
+     "Ingrese desde el siguiente formulario."),
+]
+
+
+@pytest.mark.parametrize("indicador, positivo, negativo", CASOS)
+def test_indicador_positivo_y_negativo(indicador, positivo, negativo):
+    assert indicador in ids(detectar_indicadores(positivo)), positivo
+    assert indicador not in ids(detectar_indicadores(negativo)), negativo
+
+
+def test_cada_indicador_trae_mensaje_en_ambos_idiomas_y_evidencia():
+    for ind in detectar_indicadores("Estimado cliente, su cuenta será bloqueada hoy. Ingrese a http://bit.ly/x "
+                                    "y confirme su contraseña para reclamar su premio. Ver adjunto factura.zip"):
+        assert ind["mensaje"]["es"] and ind["mensaje"]["en"] and ind["evidencia"]
+        assert ind["tipo"] in {"riesgo", "confianza"}
+
+
+def test_texto_vacio_no_rompe():
+    assert detectar_indicadores("") == []
+    assert detectar_indicadores(None) == []
+
+
+# ---------------------------------------------------------------- reglas
+
+def test_r1_pide_enviar_datos_por_correo_pasa_a_dudoso():
+    ind = detectar_indicadores("Por favor responde este correo con tu número de cuenta IBAN y tu cédula.")
+    assert ajustar_veredicto("legitimo", 0.06, ind) == ("dudoso", "R1")
+
+
+def test_r1_no_se_activa_con_una_instruccion_de_ingreso():
+    ind = detectar_indicadores("Ingresa a la aplicación con tu usuario y contraseña habituales.")
+    assert ajustar_veredicto("legitimo", 0.10, ind) == ("legitimo", None)
+
+
+def test_r1_nunca_baja_un_phishing():
+    ind = detectar_indicadores("Responda con su contraseña.")
+    assert ajustar_veredicto("phishing", 0.95, ind) == ("phishing", None)
+
+
+def test_r2_canal_oficial_sin_enlaces_pasa_a_dudoso():
+    ind = detectar_indicadores("Su estado de cuenta está disponible. Consúltelo desde la aplicación móvil.")
+    assert ajustar_veredicto("phishing", 0.80, ind) == ("dudoso", "R2")
+
+
+def test_r2_no_se_activa_si_hay_enlace_o_mucha_confianza():
+    con_enlace = detectar_indicadores("Consúltelo desde la aplicación móvil o en http://bit.ly/abc")
+    assert ajustar_veredicto("phishing", 0.80, con_enlace) == ("phishing", None)
+    sin_enlace = detectar_indicadores("Consúltelo desde la aplicación móvil.")
+    assert ajustar_veredicto("phishing", 0.95, sin_enlace) == ("phishing", None)
+
+
+@pytest.mark.parametrize("caso", ["md12", "md13"])
+def test_casos_dificiles_quedan_como_dudoso(caso):
+    casos = pd.read_csv(RAIZ / "data" / "casos_prueba.csv").fillna("").set_index("id")
+    resultado = analizar_correo(casos.loc[caso, "texto"])
+    assert resultado["veredicto"] == "dudoso"
+    assert resultado["indicadores"], "debe explicar con al menos un indicador"

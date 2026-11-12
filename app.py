@@ -17,6 +17,15 @@ def responder(texto):
         return "El texto es muy corto para analizarlo. Pega el correo completo, con asunto y cuerpo."
     prob = resultado["probabilidad_phishing"]
     partes = [f"{TITULOS[resultado['veredicto']]} ({prob:.0%} de probabilidad de phishing)"]
+    indicadores = resultado["indicadores"]
+    if indicadores:
+        partes.append("**Señales que encontré:**\n" + "\n".join(
+            f"- {'🟢' if i['tipo'] == 'confianza' else '🔴'} {i['mensaje']['es']}" for i in indicadores))
+    else:
+        partes.append("No encontré señales concretas como enlaces, urgencia o pedidos de datos.")
+    if resultado["ajuste"]:
+        partes.append(f"_El modelo decía «{resultado['veredicto_modelo']}», pero estas señales "
+                      "justifican marcarlo como dudoso._")
     if resultado["palabras_hacia_phishing"]:
         partes.append("Palabras que empujaron hacia phishing: "
                       + ", ".join(f"`{p}`" for p, _ in resultado["palabras_hacia_phishing"]))

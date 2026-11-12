@@ -1,0 +1,9 @@
+conjunto,idioma,etapa,phishing dicho legítimo,legítimo dicho phishing,dudosos,R1 activada,R2 activada,con ≥1 indicador
+validación,en,solo modelo,41,44,95,0,0,10%
+validación,en,modelo + reglas,41,44,96,1,0,10%
+validación,es,solo modelo,5,5,5,0,0,73%
+validación,es,modelo + reglas,5,5,5,0,0,73%
+prueba,en,solo modelo,42,65,104,0,0,11%
+prueba,en,modelo + reglas,42,65,106,2,0,11%
+prueba,es,solo modelo,4,2,7,0,0,77%
+prueba,es,modelo + reglas,4,2,7,0,0,77%

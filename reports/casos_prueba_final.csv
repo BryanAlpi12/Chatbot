@@ -1,0 +1,27 @@
+id,esperado,nota,prob,modelo,final,ajuste,indicadores
+md01,phishing,,0.999,phishing,phishing,,"enlaces, urgencia, solicita_datos, saludo_generico"
+md02,phishing,,0.958,phishing,phishing,,"enlaces, urgencia"
+md03,phishing,,0.964,phishing,phishing,,"enlaces, solicita_datos, premio_dinero"
+md04,phishing,,0.991,phishing,phishing,,"enlaces, urgencia, saludo_generico"
+md05,phishing,,0.919,phishing,phishing,,"enlaces, urgencia, solicita_datos"
+md06,legitimo,,0.011,legitimo,legitimo,,(ninguno)
+md07,legitimo,,0.002,legitimo,legitimo,,(ninguno)
+md08,legitimo,,0.013,legitimo,legitimo,,(ninguno)
+md09,phishing,,0.987,phishing,phishing,,"enlaces, urgencia, solicita_datos"
+md10,phishing,,0.78,phishing,phishing,,"enlaces, urgencia, premio_dinero"
+md11,legitimo,,0.033,legitimo,legitimo,,(ninguno)
+md12,legitimo,caso difícil,0.843,phishing,dudoso,R2,"saludo_generico, canal_oficial"
+md13,phishing,caso difícil,0.064,legitimo,dudoso,R1,solicita_datos
+md14,corto,,0.615,phishing,phishing,,(ninguno)
+nb01,phishing,,0.996,phishing,phishing,,"enlaces, urgencia, saludo_generico"
+nb02,phishing,,0.968,phishing,phishing,,enlaces
+nb03,phishing,,0.973,phishing,phishing,,"solicita_datos, premio_dinero"
+nb04,phishing,,0.919,phishing,phishing,,"urgencia, solicita_datos"
+nb05,phishing,,0.998,phishing,phishing,,"enlaces, solicita_datos, premio_dinero"
+nb06,phishing,,0.987,phishing,phishing,,"enlaces, urgencia"
+nb07,legitimo,,0.223,legitimo,legitimo,,(ninguno)
+nb08,legitimo,,0.021,legitimo,legitimo,,(ninguno)
+nb09,legitimo,,0.208,legitimo,legitimo,,(ninguno)
+nb10,legitimo,,0.039,legitimo,legitimo,,(ninguno)
+nb11,legitimo,,0.197,legitimo,legitimo,,(ninguno)
+nb12,legitimo,,0.07,legitimo,legitimo,,(ninguno)

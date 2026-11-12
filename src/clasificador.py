@@ -11,6 +11,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 
+from src.indicadores import ajustar_veredicto, detectar_indicadores
 from src.preprocesamiento import detectar_idioma, limpiar_texto
 
 CARPETA_MODELO = Path(__file__).resolve().parents[1] / "models" / "v2"
@@ -86,7 +87,9 @@ def analizar_correo(texto, n_palabras=5):
         probabilidad_phishing  número entre 0 y 1
         palabras_influyentes   términos que empujaron hacia el veredicto: [(término, aporte), ...]
         palabras_hacia_phishing / palabras_hacia_legitimo   ambas direcciones, para explicar en detalle
-        indicadores            señales por reglas (se agregan en la Fase 5; por ahora lista vacía)
+        indicadores            señales detectadas con reglas (src/indicadores.py)
+        veredicto_modelo       lo que dijo el modelo antes del ajuste por reglas
+        ajuste                 None, "R1" o "R2" (ver indicadores.ajustar_veredicto)
         idioma                 "es" | "en"
         texto_suficiente       False si el texto es demasiado corto para confiar en el modelo
     """
@@ -94,14 +97,18 @@ def analizar_correo(texto, n_palabras=5):
     vector = vectorizador.transform([limpiar_texto(texto)])
     prob = float(modelo.predict_proba(vector)[0, 1])
     hacia_phishing, hacia_legitimo = palabras_influyentes(vector, modelo, nombres, n_palabras)
-    veredicto = veredicto_desde_probabilidad(prob)
+    veredicto_modelo = veredicto_desde_probabilidad(prob)
+    indicadores = detectar_indicadores(texto)
+    veredicto, ajuste = ajustar_veredicto(veredicto_modelo, prob, indicadores)
     return {
         "veredicto": veredicto,
         "probabilidad_phishing": prob,
         "palabras_influyentes": hacia_legitimo if veredicto == "legitimo" else hacia_phishing,
         "palabras_hacia_phishing": hacia_phishing,
         "palabras_hacia_legitimo": hacia_legitimo,
-        "indicadores": [],
+        "indicadores": indicadores,
+        "veredicto_modelo": veredicto_modelo,
+        "ajuste": ajuste,
         "idioma": detectar_idioma(texto),
         "texto_suficiente": texto_suficiente(texto),
     }
