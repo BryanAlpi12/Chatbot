@@ -296,10 +296,16 @@ MOTIVO_AJUSTE = {
                  "y eso es suficiente para desconfiar.",
            "en": "The model alone saw it as legitimate, but **it asks you to send sensitive data by email**, which "
                  "is enough to be suspicious."},
-    "R2": {"es": "El texto se parece al phishing, pero **no trae enlaces ni pide datos, y te remite a canales "
-                 "oficiales o no te pide hacer nada**, algo típico de los avisos reales.",
-           "en": "The text resembles phishing, but **it has no links, asks for no data and refers you to official "
-                 "channels**, which is typical of real notices."},
+    "R2": {"es": "El vocabulario se parece al de correos de phishing, pero **no encontré ninguna señal concreta de "
+                 "riesgo** (enlaces, pedido de datos, urgencia, adjuntos ni premios). Por eso no lo afirmo: verifica "
+                 "con el remitente por un canal que tú conozcas.",
+           "en": "The wording resembles phishing emails, but **I found no concrete risk signal** (links, data "
+                 "requests, urgency, attachments or prizes). So I won't claim it is: verify with the sender through "
+                 "a channel you already know."},
+    "R4": {"es": "El texto se parece en parte a correos de phishing, pero **no tiene enlaces, no pide datos ni ninguna "
+                 "acción, y dice expresamente que no tienes que hacer nada**. Un correo así no tiene cómo robarte nada.",
+           "en": "The wording partly resembles phishing, but **it has no links, asks for no data or action, and "
+                 "explicitly says you don't need to do anything**. An email like that has no way to steal from you."},
     "R3": {"es": "El modelo por sí solo lo veía legítimo, pero **junta varias señales de riesgo a la vez**, y eso "
                  "es motivo suficiente para verificar antes de actuar.",
            "en": "The model alone saw it as legitimate, but **it combines several risk signals at once**, which is "

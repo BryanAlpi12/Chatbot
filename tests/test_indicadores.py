@@ -139,3 +139,35 @@ def test_r3_no_se_activa_sin_pedido_de_datos_ni_secreto():
 def test_r2_no_atenua_si_hay_urgencia():
     ind = detectar_indicadores("Consulte desde la aplicación móvil. Su cuenta será bloqueada en 24 horas.")
     assert ajustar_veredicto("phishing", 0.80, ind) == ("phishing", None)
+
+
+# ---------------------------------------------------------------- casos de la revisión del 11/11/2026
+
+CORREO_ACTUALIZAR_PORTAL = ("Estimado colaborador, necesitamos actualizar los registros de nuestra empresa. Por favor, "
+                            "ingrese al portal corporativo para verificar su información antes del viernes.")
+CORREO_RRHH_LEGITIMO = ("Asunto: Recordatorio de actualización de datos\n\nEstimado colaborador:\n\nComo parte de nuestros "
+                        "procesos administrativos, estaremos actualizando los registros de los empleados durante esta "
+                        "semana.\n\nSi necesita modificar algún dato, puede comunicarse directamente con el departamento "
+                        "de Recursos Humanos.\n\nNo es necesario realizar ninguna acción inmediata.\n\nSaludos cordiales,"
+                        "\n\nDepartamento de Recursos Humanos")
+
+
+def test_urgencia_negada_no_cuenta():
+    assert "urgencia" not in ids(detectar_indicadores("No es necesario realizar ninguna acción inmediata."))
+    assert "urgencia" not in ids(detectar_indicadores("Su cuenta no será suspendida."))
+    assert "urgencia" in ids(detectar_indicadores("Su cuenta será suspendida."))
+
+
+def test_sin_senales_concretas_no_se_afirma_phishing():
+    r = analizar_correo(CORREO_ACTUALIZAR_PORTAL)
+    assert r["veredicto"] == "dudoso" and r["ajuste"] == "R2"
+
+
+def test_correo_que_no_pide_nada_es_legitimo():
+    r = analizar_correo(CORREO_RRHH_LEGITIMO)
+    assert r["veredicto"] == "legitimo" and r["ajuste"] == "R4"
+
+
+def test_r4_no_libera_si_hay_alguna_senal_de_riesgo():
+    ind = detectar_indicadores("No action is required. Review your account at http://bit.ly/x")
+    assert ajustar_veredicto("phishing", 0.70, ind)[0] != "legitimo"

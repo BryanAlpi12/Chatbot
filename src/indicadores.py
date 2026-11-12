@@ -33,6 +33,22 @@ def _buscar(patron, texto):
     return vistos
 
 
+# Una negación justo antes anula la señal: "ninguna acción inmediata", "no será suspendida".
+_RE_NEGACION_PREVIA = re.compile(r"\b(?:no|ninguna|ningun|ninguno|sin|nunca|not|no need|never|without)\b(?:\W+\w+){0,3}\W*$")
+
+
+def _buscar_sin_negar(patron, texto):
+    """Como _buscar, pero descarta las coincidencias precedidas por una negación cercana."""
+    vistos = []
+    for m in re.finditer(patron, texto):
+        frase = m.group(0).strip()
+        if _RE_NEGACION_PREVIA.search(texto[max(0, m.start() - 40): m.start()]):
+            continue
+        if frase not in vistos:
+            vistos.append(frase)
+    return vistos
+
+
 def _indicador(id_, tipo, es, en, evidencia):
     return {"id": id_, "tipo": tipo, "mensaje": {"es": es, "en": en}, "evidencia": evidencia}
 
@@ -243,7 +259,7 @@ def _indicadores_texto(texto):
     t = _normalizar(texto)
     resultado = []
 
-    if (ev := _buscar(_URGENCIA, t)):
+    if (ev := _buscar_sin_negar(_URGENCIA, t)):
         resultado.append(_indicador(
             "urgencia", "riesgo",
             "Usa presión de tiempo o amenazas (" + ", ".join(f"«{e}»" for e in ev[:3]) + "), una táctica clásica "
@@ -348,7 +364,8 @@ SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_eng
 def ajustar_veredicto(veredicto_modelo, prob, indicadores):
     """Ajuste leve y documentado del veredicto del modelo (opción B ampliada).
 
-    Las reglas solo pueden llevar un veredicto a "dudoso"; nunca declaran "legítimo".
+    Las reglas llevan el veredicto a "dudoso"; solo R4 puede declarar "legítimo", y únicamente
+    cuando el correo no pide nada y no tiene ninguna señal de riesgo.
 
     R1, escalar: si el correo pide que le ENVÍES datos sensibles (respondiendo o mandándolos)
         y el modelo no dijo phishing, pasa a "dudoso". Pedir contraseñas, PIN, tarjeta, cuenta o
@@ -356,11 +373,15 @@ def ajustar_veredicto(veredicto_modelo, prob, indicadores):
         texto suene normal (caso de RR. HH.). La versión amplia ("ingrese su contraseña") se
         muestra como explicación, pero no activa R1: en el conjunto de prueba movía 26 correos
         legítimos a "dudoso" sin atrapar ningún phishing.
-    R2, atenuar: si el modelo dijo phishing con menos de 90 %, pero el correo no tiene ninguna
-        señal de riesgo fuerte (enlaces, pedido de datos, adjuntos, urgencia, premios ni secretismo)
-        y además remite a un canal oficial o dice que no hay que hacer nada, pasa a "dudoso". Sin
-        enlace ni pedido de datos no hay forma de robar nada; el texto solo "suena" a banco
-        (caso del aviso legítimo del estado de cuenta).
+    R4, liberar: si el correo dice expresamente que no hay que hacer nada, no tiene ninguna
+        señal de riesgo fuerte y el modelo no está muy seguro (menos de 90 %), pasa a "legitimo".
+        Es la única regla que puede declarar legítimo: un correo sin enlaces, sin pedidos de datos
+        y que no pide ninguna acción no tiene cómo robarte nada (caso del aviso administrativo de RR. HH.).
+    R2, atenuar: si el modelo dijo phishing con menos de 90 %, pero el correo no tiene NINGUNA
+        señal de riesgo fuerte (enlaces, pedido de datos, adjuntos, urgencia, premios ni secretismo),
+        pasa a "dudoso". Sin evidencia concreta no se afirma "phishing": el modelo solo reconoce
+        vocabulario parecido al de sus datos de entrenamiento (por ejemplo, "actualizar" aparece
+        5 veces más en el phishing de SpaPhish que en sus legítimos).
     R3, escalar (la opción B del plan, generalizada): si el modelo dijo legítimo pero el correo
         combina el núcleo del engaño (pide datos o pide secreto) con una señal de presión
         (urgencia, premio, enlace sospechoso o adjunto), pasa a "dudoso". Cubre el phishing bien
@@ -376,8 +397,9 @@ def ajustar_veredicto(veredicto_modelo, prob, indicadores):
     pide_por_correo = any(i["id"] == "solicita_datos" and i.get("por_correo") for i in indicadores)
     if veredicto_modelo != "phishing" and pide_por_correo:
         return "dudoso", "R1"
-    if (veredicto_modelo == "phishing" and prob < CONFIANZA_ALTA and not fuertes
-            and encontrados & {"canal_oficial", "sin_accion"}):
+    if prob < CONFIANZA_ALTA and not fuertes and "sin_accion" in encontrados and veredicto_modelo != "legitimo":
+        return "legitimo", "R4"
+    if veredicto_modelo == "phishing" and prob < CONFIANZA_ALTA and not fuertes:
         return "dudoso", "R2"
     if (veredicto_modelo == "legitimo" and encontrados & NUCLEO_ENGANO
             and (encontrados - NUCLEO_ENGANO) & SENALES_PRESION):
