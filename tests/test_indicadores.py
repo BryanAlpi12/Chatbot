@@ -63,6 +63,12 @@ CASOS = [
     ("secretismo",
      "I need your help with a confidential business matter. I cannot discuss the details by phone.",
      "This email and any attachments are confidential and intended solely for the addressee."),
+    ("cambio_bancario",
+     "Le informamos que tenemos nuevos datos bancarios. Use la cuenta adjunta para los próximos pagos.",
+     "Le recordamos que su pago fue acreditado en la cuenta de siempre."),
+    ("cambio_bancario",
+     "Please note our new bank account details for all future payments.",
+     "Your payment was received in our usual account."),
     ("sin_accion",
      "No action is required from your side.",
      "Action is required: confirm your account."),
@@ -113,7 +119,7 @@ def test_r2_no_se_activa_si_hay_enlace_o_mucha_confianza():
     con_enlace = detectar_indicadores("Consúltelo desde la aplicación móvil o en http://bit.ly/abc")
     assert ajustar_veredicto("phishing", 0.80, con_enlace) == ("phishing", None)
     sin_enlace = detectar_indicadores("Consúltelo desde la aplicación móvil.")
-    assert ajustar_veredicto("phishing", 0.95, sin_enlace) == ("phishing", None)
+    assert ajustar_veredicto("phishing", 0.99, sin_enlace) == ("phishing", None)
 
 
 @pytest.mark.parametrize("caso", ["md12", "md13"])

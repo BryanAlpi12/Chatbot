@@ -194,7 +194,12 @@ def main():
     joblib.dump(vec, CARPETA_V2 / "tfidf.joblib")
     joblib.dump(modelo, CARPETA_V2 / "modelo.joblib")
     metadata = {
-        "version": "v2",
+        "version": "v2.1",
+        "cambios": [
+            "v2: limpieza de artefactos de fuente (años, nombres de las bases, encabezados) y ajuste de C y peso del español",
+            "v2.1: en textos en inglés se quitan las palabras vacías, igual que venía el inglés de entrenamiento "
+            "(corrige un desajuste entre entrenamiento y uso)",
+        ],
         "fecha": datetime.now().isoformat(timespec="seconds"),
         "descripcion": "Regresión logística bilingüe con TF-IDF y limpieza de artefactos de fuente",
         "preprocesamiento": "src.preprocesamiento.limpiar_texto",

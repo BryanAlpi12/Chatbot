@@ -1,6 +1,10 @@
 {
-  "version": "v2",
-  "fecha": "2026-11-11T20:58:14",
+  "version": "v2.1",
+  "cambios": [
+    "v2: limpieza de artefactos de fuente (años, nombres de las bases, encabezados) y ajuste de C y peso del español",
+    "v2.1: en textos en inglés se quitan las palabras vacías, igual que venía el inglés de entrenamiento (corrige un desajuste entre entrenamiento y uso)"
+  ],
+  "fecha": "2026-11-11T23:22:09",
   "descripcion": "Regresión logística bilingüe con TF-IDF y limpieza de artefactos de fuente",
   "preprocesamiento": "src.preprocesamiento.limpiar_texto",
   "hiperparametros": {
@@ -14,7 +18,7 @@
       "sublinear_tf": true
     },
     "C": 10.0,
-    "peso_espanol": 5,
+    "peso_espanol": 10,
     "max_iter": 1000,
     "random_state": 42,
     "criterio_seleccion": "promedio del F1 en español y en inglés en validación",
@@ -55,24 +59,24 @@
         "f1": 0.9454545454545454
       },
       "en": {
-        "accuracy": 0.9901721897335932,
-        "precision": 0.9905102675793404,
-        "recall": 0.9906643846273534,
-        "f1": 0.990587320108907
+        "accuracy": 0.9906595191682911,
+        "precision": 0.9909769757311762,
+        "recall": 0.9911311653959857,
+        "f1": 0.9910540645663166
       }
     },
     "prueba": {
       "es": {
-        "accuracy": 0.9617224880382775,
-        "precision": 0.9719626168224299,
-        "recall": 0.9541284403669725,
-        "f1": 0.9629629629629629
+        "accuracy": 0.9665071770334929,
+        "precision": 0.9722222222222222,
+        "recall": 0.963302752293578,
+        "f1": 0.967741935483871
       },
       "en": {
-        "accuracy": 0.987491877842755,
-        "precision": 0.9850007731560229,
-        "recall": 0.9911311653959857,
-        "f1": 0.988056460369164
+        "accuracy": 0.9883040935672515,
+        "precision": 0.9863755999380709,
+        "recall": 0.9912867589855298,
+        "f1": 0.9888250814837809
       }
     }
   },

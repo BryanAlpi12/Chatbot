@@ -238,6 +238,16 @@ _CANAL_OFICIAL = (
     r"|ingresando directamente|official channels?|(?:opening|open) our (?:app|application) directly"
 )
 
+# Cambio de cuenta bancaria para pagos: la base del fraude de facturas y proveedores (BEC).
+# Un proveedor real casi nunca cambia su cuenta por correo, y si lo hace se confirma por teléfono.
+_CAMBIO_BANCARIO = (
+    r"\b(?:nueva|nuevas|nuevo|nuevos) (?:cuenta|cuentas|datos|numero de cuenta|informacion) (?:bancari[oa]s?|de (?:pago|deposito))"
+    r"|\bcambio (?:de|en) (?:la |los |nuestra |nuestros )?(?:cuenta|datos|informacion) (?:bancari[oa]s?|de pago)"
+    r"|\b(?:actualizamos|hemos actualizado|cambiamos|hemos cambiado) (?:nuestra|nuestros|la|los) (?:cuenta|datos) bancari"
+    r"|\bnew (?:bank|banking|payment) (?:account|details|information)|\b(?:updated|changed?) (?:our )?bank(?:ing)? (?:account|details|information)"
+    r"|\bchange (?:of|in|to) (?:our )?bank(?:ing)? (?:account|details|information)"
+)
+
 # Señal de confianza: el correo dice expresamente que no tienes que hacer nada
 _SIN_ACCION = (
     r"no (?:necesita|necesitas|tiene que|tienes que|es necesario) (?:hacer|realizar) (?:nada|ninguna accion)"
@@ -320,6 +330,15 @@ def _indicadores_texto(texto):
             "confirm by talking to that person directly.",
             ev))
 
+    if (ev := _buscar(_CAMBIO_BANCARIO, t)):
+        resultado.append(_indicador(
+            "cambio_bancario", "riesgo",
+            f"Anuncia un cambio de cuenta bancaria para pagos («{ev[0]}»). Es la base del fraude de facturas: "
+            "antes de pagar, confirma por teléfono con un contacto que ya conocías, nunca con los datos del correo.",
+            f"It announces a change of bank account for payments (“{ev[0]}”). This is the core of invoice fraud: "
+            "before paying, confirm by phone with a contact you already knew, never with the details in the email.",
+            ev))
+
     if (ev := _buscar(_SIN_ACCION, t)):
         resultado.append(_indicador(
             "sin_accion", "confianza",
@@ -351,13 +370,16 @@ def ids(indicadores):
     return {i["id"] for i in indicadores}
 
 
-# Umbral por debajo del cual un "phishing" del modelo se considera poco seguro para R2
-CONFIANZA_ALTA = 0.90
+# Por debajo de este umbral, un "phishing" del modelo sin ninguna señal concreta se considera
+# apoyado solo en vocabulario (R2) y un correo que no pide nada puede liberarse (R4).
+# Elegido en VALIDACIÓN (español): 0,90, 0,95 y 0,97 dan exactamente el mismo resultado; 0,99 ya
+# baja más phishing reales a "dudoso". Se toma 0,97, el más protector sin costo en validación.
+CONFIANZA_ALTA = 0.97
 # Señales de riesgo que cuentan para R2 y R3 (el saludo genérico queda fuera: es muy común en avisos reales)
 SENALES_FUERTES = {"enlaces", "enlace_sospechoso", "enlace_enganoso", "urgencia", "solicita_datos",
-                   "premio_dinero", "adjunto", "secretismo"}
+                   "premio_dinero", "adjunto", "secretismo", "cambio_bancario"}
 # Para R3: lo que el estafador quiere (datos o silencio) y cómo presiona para conseguirlo
-NUCLEO_ENGANO = {"solicita_datos", "secretismo"}
+NUCLEO_ENGANO = {"solicita_datos", "secretismo", "cambio_bancario"}
 SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_enganoso", "adjunto"}
 
 
@@ -374,10 +396,10 @@ def ajustar_veredicto(veredicto_modelo, prob, indicadores):
         muestra como explicación, pero no activa R1: en el conjunto de prueba movía 26 correos
         legítimos a "dudoso" sin atrapar ningún phishing.
     R4, liberar: si el correo dice expresamente que no hay que hacer nada, no tiene ninguna
-        señal de riesgo fuerte y el modelo no está muy seguro (menos de 90 %), pasa a "legitimo".
+        señal de riesgo fuerte y el modelo no está muy seguro (menos de CONFIANZA_ALTA), pasa a "legitimo".
         Es la única regla que puede declarar legítimo: un correo sin enlaces, sin pedidos de datos
         y que no pide ninguna acción no tiene cómo robarte nada (caso del aviso administrativo de RR. HH.).
-    R2, atenuar: si el modelo dijo phishing con menos de 90 %, pero el correo no tiene NINGUNA
+    R2, atenuar: si el modelo dijo phishing con menos de CONFIANZA_ALTA, pero el correo no tiene NINGUNA
         señal de riesgo fuerte (enlaces, pedido de datos, adjuntos, urgencia, premios ni secretismo),
         pasa a "dudoso". Sin evidencia concreta no se afirma "phishing": el modelo solo reconoce
         vocabulario parecido al de sus datos de entrenamiento (por ejemplo, "actualizar" aparece

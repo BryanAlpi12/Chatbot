@@ -187,11 +187,11 @@ def test_todos_los_correos_de_pruebas2_se_analizan(rng):
 
 
 def test_regresion_pruebas2(rng):
-    """Línea base al 11/11/2026: 20 correctos, 11 dudosos y 3 errores (P07, P10, L12).
+    """Línea base con v2.1: 23 correctos, 9 dudosos y 2 errores (P07 y P10).
     Si un cambio empeora esto, el test falla."""
     errores = []
     for _, caso in PRUEBAS2.iterrows():
         v = responder(caso["texto"], Estado(), rng).analisis["veredicto"]
         if v not in (caso["esperado"], "dudoso"):
             errores.append(caso["id"])
-    assert len(errores) <= 3, errores
+    assert len(errores) <= 2, errores

@@ -52,6 +52,22 @@ PIEZAS_URL = {"www", "com", "org", "net", "html", "htm", "php", "asp", "aspx"}
 
 PALABRAS_ELIMINADAS = MESES_DIAS | ENCABEZADOS | NOMBRES_BASE | PIEZAS_URL
 
+# Palabras vacías en inglés (lista de NLTK). El texto en inglés de phishing_email.csv ya venía SIN
+# estas palabras: "your", "the" o "is" aparecen 0 veces en el entrenamiento. Si la app las dejara
+# en lo que pega el usuario, el modelo las vería por primera vez, con pesos aprendidos de unos pocos
+# fragmentos en inglés dentro de SpaPhish (por ejemplo "this": -3,7 hacia legítimo). Se quitan para
+# que el texto tenga en la app la misma forma que tuvo al entrenar. Se escriben sin apóstrofo
+# porque la limpieza ya los quitó ("don't" -> "don t").
+PALABRAS_VACIAS_EN = set("""
+i me my myself we our ours ourselves you your yours yourself yourselves he him his himself she her hers herself
+it its itself they them their theirs themselves what which who whom this that these those am is are was were be
+been being have has had having do does did doing a an the and but if or because as until while of at by for with
+about against between into through during before after above below to from up down in out on off over under again
+further then once here there when where why how all any both each few more most other some such no nor not only own
+same so than too very s t can will just don should now d ll m o re ve y ain aren couldn didn doesn hadn hasn haven
+isn ma mightn mustn needn shan shouldn wasn weren won wouldn
+""".split())
+
 # --- Expresiones regulares para el texto crudo ---
 _RE_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _RE_URL = re.compile(
@@ -122,7 +138,8 @@ def limpiar_texto(texto):
          separadores de miles (¢1.200 -> 1200) para que cuenten como un solo número;
       5. quita la puntuación y busca teléfonos (__tel__);
       6. revisa palabra por palabra: años fuera, números a __num__, URLs y correos
-         aplastados a sus marcadores, y elimina meses, encabezados y nombres de las bases.
+         aplastados a sus marcadores, y elimina meses, encabezados y nombres de las bases;
+      7. si el texto está en inglés, quita las palabras vacías ("the", "your", "is"...).
     """
     if not isinstance(texto, str):
         texto = "" if texto is None else str(texto)
@@ -135,8 +152,12 @@ def limpiar_texto(texto):
     t = re.sub(r"[^a-z0-9_\s]", " ", t)          # puntuación fuera; "_" se queda por los marcadores
     t = " ".join(t.split())
     t = _RE_TELEFONO.sub(TEL, t)
-    tokens = (_limpiar_token(tok) for tok in t.split())
-    return " ".join(tok for tok in tokens if tok)
+    tokens = [tok for tok in (_limpiar_token(x) for x in t.split()) if tok]
+    # 7. En inglés, sin palabras vacías: así venía el inglés de entrenamiento (phishing_email.csv),
+    #    y el texto que pega el usuario debe tener la misma forma (ver PALABRAS_VACIAS_EN).
+    if detectar_idioma(texto) == "en":
+        tokens = [tok for tok in tokens if tok not in PALABRAS_VACIAS_EN]
+    return " ".join(tokens)
 
 
 # --- Detección de idioma ---

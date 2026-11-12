@@ -258,6 +258,7 @@ NOMBRES_INDICADOR = {
     "adjunto": {"es": "un adjunto", "en": "an attachment"},
     "canal_oficial": {"es": "remite a un canal oficial", "en": "refers to an official channel"},
     "sin_accion": {"es": "no te pide hacer nada", "en": "doesn't ask you to do anything"},
+    "cambio_bancario": {"es": "anuncia un cambio de cuenta bancaria", "en": "announces a change of bank account"},
     "secretismo": {"es": "pide discreción o evitar canales normales", "en": "asks for secrecy or to avoid normal channels"},
 }
 
