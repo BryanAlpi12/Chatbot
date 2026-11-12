@@ -1,29 +1,25 @@
-import re
-import unicodedata
 from pathlib import Path
 
 import joblib
 import numpy as np
 import streamlit as st
 
+# La misma limpieza que se usó al entrenar v2: si la app limpiara distinto, el modelo
+# recibiría textos con otra forma de la que aprendió.
+from src.preprocesamiento import limpiar_texto
+
 BASE = Path(__file__).parent
 
 
 @st.cache_resource
 def cargar():
-    vec = joblib.load(BASE / "models" / "tfidf_bilingue.joblib")
-    modelo = joblib.load(BASE / "models" / "modelo_bilingue.joblib")
+    vec = joblib.load(BASE / "models" / "v2" / "tfidf.joblib")
+    modelo = joblib.load(BASE / "models" / "v2" / "modelo.joblib")
     return vec, modelo, vec.get_feature_names_out()
 
 
 vectorizer, modelo, NOMBRES = cargar()
 
-
-def normalizar(t):
-    t = unicodedata.normalize("NFKD", str(t).lower())
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    t = re.sub(r"[^a-z0-9\s]", " ", t)
-    return " ".join(t.split())
 
 IGNORAR = {"el", "la", "los", "las", "de", "del", "al", "que", "en", "y", "a",
            "un", "una", "por", "con", "para", "se", "lo", "este", "esta",
@@ -34,7 +30,7 @@ def es_relleno(t):
     return all(p in IGNORAR for p in t.split())
 
 def analizar(texto):
-    limpio = normalizar(texto)
+    limpio = limpiar_texto(texto)
     x = vectorizer.transform([limpio])
     prob = float(modelo.predict_proba(x)[0][1])
     fila = x.tocoo()

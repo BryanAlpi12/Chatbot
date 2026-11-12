@@ -1,0 +1,88 @@
+{
+  "version": "v2",
+  "fecha": "2026-11-11T20:58:14",
+  "descripcion": "Regresión logística bilingüe con TF-IDF y limpieza de artefactos de fuente",
+  "preprocesamiento": "src.preprocesamiento.limpiar_texto",
+  "hiperparametros": {
+    "tfidf": {
+      "max_features": 150000,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "min_df": 3,
+      "sublinear_tf": true
+    },
+    "C": 10.0,
+    "peso_espanol": 5,
+    "max_iter": 1000,
+    "random_state": 42,
+    "criterio_seleccion": "promedio del F1 en español y en inglés en validación",
+    "valores_probados": {
+      "C": [
+        0.1,
+        1,
+        10
+      ],
+      "peso_espanol": [
+        1,
+        5,
+        10,
+        20
+      ]
+    }
+  },
+  "datos": {
+    "entrenamiento": {
+      "en": 57453,
+      "es": 973
+    },
+    "validacion": {
+      "en": 12312,
+      "es": 209
+    },
+    "prueba": {
+      "en": 12312,
+      "es": 209
+    }
+  },
+  "metricas": {
+    "validacion": {
+      "es": {
+        "accuracy": 0.9425837320574163,
+        "precision": 0.9369369369369369,
+        "recall": 0.9541284403669725,
+        "f1": 0.9454545454545454
+      },
+      "en": {
+        "accuracy": 0.9901721897335932,
+        "precision": 0.9905102675793404,
+        "recall": 0.9906643846273534,
+        "f1": 0.990587320108907
+      }
+    },
+    "prueba": {
+      "es": {
+        "accuracy": 0.9617224880382775,
+        "precision": 0.9719626168224299,
+        "recall": 0.9541284403669725,
+        "f1": 0.9629629629629629
+      },
+      "en": {
+        "accuracy": 0.987491877842755,
+        "precision": 0.9850007731560229,
+        "recall": 0.9911311653959857,
+        "f1": 0.988056460369164
+      }
+    }
+  },
+  "umbral": 0.5,
+  "versiones": {
+    "python": "3.15.2",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.4",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0"
+  }
+}

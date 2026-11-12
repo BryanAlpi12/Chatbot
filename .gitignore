@@ -5,7 +5,9 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Datasets pesados (se descargan aparte, ver data/README.md)
-data/
+data/*
+!data/casos_prueba.csv
+!data/README.md
 
 # Registro de monitoreo de la app (puede crecer y es local)
 logs/
