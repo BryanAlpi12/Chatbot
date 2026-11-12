@@ -137,3 +137,27 @@ def limpiar_texto(texto):
     t = _RE_TELEFONO.sub(TEL, t)
     tokens = (_limpiar_token(tok) for tok in t.split())
     return " ".join(tok for tok in tokens if tok)
+
+
+# --- Detección de idioma ---
+# Heurística simple y suficiente para dos idiomas: se cuentan palabras muy frecuentes de cada uno.
+# No necesita librerías externas ni internet, y es fácil de explicar.
+_FRECUENTES_ES = {
+    "de", "la", "que", "el", "en", "y", "los", "las", "del", "se", "su", "sus", "por", "para",
+    "con", "una", "un", "es", "al", "lo", "como", "mas", "pero", "le", "ya", "este", "esta",
+    "usted", "tu", "te", "mi", "hola", "gracias", "cuenta", "correo", "si", "no", "porque",
+    "estimado", "buenos", "dias", "favor", "sera", "aqui",
+}
+_FRECUENTES_EN = {
+    "the", "to", "and", "of", "you", "your", "is", "in", "for", "it", "this", "that", "on",
+    "with", "be", "are", "please", "we", "have", "our", "hello", "hi", "thanks", "thank",
+    "dear", "will", "was", "from", "my", "i", "can", "what", "how", "if", "not", "do", "here",
+}
+
+
+def detectar_idioma(texto):
+    """Devuelve "es" o "en". Ante empate o texto sin pistas, asume español (el público del bot)."""
+    palabras = re.findall(r"[a-z]+", _quitar_tildes(str(texto).lower()))
+    es = sum(p in _FRECUENTES_ES for p in palabras)
+    en = sum(p in _FRECUENTES_EN for p in palabras)
+    return "en" if en > es else "es"

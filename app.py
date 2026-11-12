@@ -1,62 +1,28 @@
-from pathlib import Path
+"""Interfaz de Streamlit. Solo muestra cosas: toda la lógica vive en src/."""
 
-import joblib
-import numpy as np
 import streamlit as st
 
-# La misma limpieza que se usó al entrenar v2: si la app limpiara distinto, el modelo
-# recibiría textos con otra forma de la que aprendió.
-from src.preprocesamiento import limpiar_texto
+from src.clasificador import analizar_correo, version_modelo
 
-BASE = Path(__file__).parent
-
-
-@st.cache_resource
-def cargar():
-    vec = joblib.load(BASE / "models" / "v2" / "tfidf.joblib")
-    modelo = joblib.load(BASE / "models" / "v2" / "modelo.joblib")
-    return vec, modelo, vec.get_feature_names_out()
-
-
-vectorizer, modelo, NOMBRES = cargar()
-
-
-IGNORAR = {"el", "la", "los", "las", "de", "del", "al", "que", "en", "y", "a",
-           "un", "una", "por", "con", "para", "se", "lo", "este", "esta",
-           "the", "of", "to", "and", "in", "is"}
-
-
-def es_relleno(t):
-    return all(p in IGNORAR for p in t.split())
-
-def analizar(texto):
-    limpio = limpiar_texto(texto)
-    x = vectorizer.transform([limpio])
-    prob = float(modelo.predict_proba(x)[0][1])
-    fila = x.tocoo()
-    contrib = fila.data * modelo.coef_[0][fila.col]
-    terminos = NOMBRES[fila.col]
-    orden = np.argsort(contrib)
-    a_legitimo = [terminos[i] for i in orden
-                  if contrib[i] < 0 and not es_relleno(terminos[i])][:5]
-    a_phishing = [terminos[i] for i in orden[::-1]
-                  if contrib[i] > 0 and not es_relleno(terminos[i])][:5]
-    return limpio, prob, a_phishing, a_legitimo
+TITULOS = {
+    "phishing": "🚨 **Probable phishing**",
+    "dudoso": "⚠️ **Dudoso: no estoy seguro**",
+    "legitimo": "✅ **Parece legítimo**",
+}
 
 
 def responder(texto):
-    limpio, prob, a_phishing, a_legitimo = analizar(texto)
-    if len(limpio.split()) < 5:
+    resultado = analizar_correo(texto)
+    if not resultado["texto_suficiente"]:
         return "El texto es muy corto para analizarlo. Pega el correo completo, con asunto y cuerpo."
-    if prob >= 0.5:
-        veredicto = f"⚠️ **Probable phishing** ({prob:.0%} de probabilidad)"
-    else:
-        veredicto = f"✅ **Parece legítimo** ({1 - prob:.0%} de confianza)"
-    partes = [veredicto]
-    if a_phishing:
-        partes.append("Palabras que empujaron hacia phishing: " + ", ".join(f"`{p}`" for p in a_phishing))
-    if a_legitimo:
-        partes.append("Palabras que empujaron hacia legítimo: " + ", ".join(f"`{p}`" for p in a_legitimo))
+    prob = resultado["probabilidad_phishing"]
+    partes = [f"{TITULOS[resultado['veredicto']]} ({prob:.0%} de probabilidad de phishing)"]
+    if resultado["palabras_hacia_phishing"]:
+        partes.append("Palabras que empujaron hacia phishing: "
+                      + ", ".join(f"`{p}`" for p, _ in resultado["palabras_hacia_phishing"]))
+    if resultado["palabras_hacia_legitimo"]:
+        partes.append("Palabras que empujaron hacia legítimo: "
+                      + ", ".join(f"`{p}`" for p, _ in resultado["palabras_hacia_legitimo"]))
     partes.append(
         "_Este es un prototipo y puede equivocarse. Si tienes dudas, no hagas clic en enlaces "
         "ni entregues datos, y confirma con la entidad por otro medio._"
@@ -66,7 +32,8 @@ def responder(texto):
 
 st.set_page_config(page_title="Detector de phishing", page_icon="🛡️")
 st.title("Detector de phishing")
-st.caption("Pega el texto de un correo, en español o inglés, y el modelo estimará si es phishing.")
+st.caption("Pega el texto de un correo, en español o inglés, y el modelo estimará si es phishing. "
+           f"Modelo {version_modelo()}.")
 
 if "mensajes" not in st.session_state:
     st.session_state.mensajes = [
