@@ -198,3 +198,12 @@ def test_bateria_t_sin_errores():
     errores = [c["id"] for _, c in casos.iterrows()
                if analizar_correo(c["texto"])["veredicto"] not in (c["esperado"], "dudoso")]
     assert errores == []
+
+
+def test_la_evidencia_se_muestra_con_las_tildes_originales():
+    texto = "Su cuenta será SUSPENDIDA. Envíe su contraseña y número de tarjeta. ¡Ganó un premio!"
+    por_id = {i["id"]: i for i in detectar_indicadores(texto)}
+    assert "Envíe su contraseña" in por_id["solicita_datos"]["evidencia"]
+    assert "«Envíe su contraseña»" in por_id["solicita_datos"]["mensaje"]["es"]
+    assert "Ganó" in por_id["premio_dinero"]["evidencia"]
+    assert "suspendida" in por_id["urgencia"]["evidencia"]      # sin tilde que recuperar, y sin mayúsculas

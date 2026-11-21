@@ -43,7 +43,7 @@ flowchart TD
 | `models/` | `v0` (solo inglés), `v1` (bilingüe inicial) y `v2` (modelo final, versión 2.1, con `metadata.json`) |
 | `notebooks/` | 01 datos · 02 modelo base · 02b reentrenamiento · 03 prueba por fuente · 04 evaluación final |
 | `reports/` | Tablas (`.csv`) y figuras (`figures/`) para el informe |
-| `tests/` | 147 pruebas automáticas |
+| `tests/` | 148 pruebas automáticas |
 | `data/` | Ver [data/README.md](data/README.md): los datasets se descargan aparte |
 
 ## Requisitos
@@ -116,7 +116,7 @@ jupyter lab
 python -m pytest
 ```
 
-Son 147 pruebas que corren en unos 2 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
+Son 148 pruebas que corren en unos 2 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
 clasificador (incluida la equivalencia exacta con el notebook 02b), cada indicador, los 11 casos de conversación del
 plan, el monitoreo (que nunca guarde el texto) y tres baterías de correos propios que funcionan como pruebas de regresión.
 

@@ -361,11 +361,47 @@ def _indicadores_texto(texto):
 
 # ------------------------------------------------------------------ API
 
+def _fragmento_original(fragmento, texto):
+    """Recupera cómo estaba escrito un fragmento en el correo ("envie su contrasena" -> "envíe su contraseña").
+
+    Las reglas buscan sobre el texto normalizado (sin tildes ni mayúsculas) para no perderse variantes,
+    pero al usuario se le muestra la frase tal como la escribió el remitente. Se arma el texto
+    normalizado carácter por carácter recordando de qué posición del original viene cada uno.
+    """
+    normalizado, origen = [], []
+    for i, c in enumerate(texto):
+        for n in _normalizar(c):
+            normalizado.append(n)
+            origen.append(i)
+    inicio = "".join(normalizado).find(fragmento)
+    if inicio < 0 or not fragmento:
+        return fragmento          # no debería pasar; si pasa, se deja la versión normalizada
+    fin = origen[inicio + len(fragmento) - 1] + 1
+    original = texto[origen[inicio]:fin]
+    # Se respeta la tilde, pero no los gritos del remitente: «SUSPENDIDA» se muestra «suspendida»
+    return original.lower() if original.isupper() else original
+
+
+def _con_evidencia_original(indicador, texto):
+    """Cambia la evidencia normalizada por la original, también dentro de las comillas del mensaje."""
+    if indicador["id"] in {"enlaces", "enlace_sospechoso", "enlace_enganoso"}:
+        return indicador          # las URLs se muestran en minúsculas a propósito
+    originales = [_fragmento_original(f, texto) for f in indicador["evidencia"]]
+    for idioma, mensaje in indicador["mensaje"].items():
+        for normal, original in zip(indicador["evidencia"], originales):
+            mensaje = mensaje.replace(f"«{normal}»", f"«{original}»")
+        indicador["mensaje"][idioma] = mensaje
+    indicador["evidencia"] = originales
+    return indicador
+
+
 def detectar_indicadores(texto):
     """Devuelve la lista de indicadores encontrados en el texto original del correo."""
     if not texto or not str(texto).strip():
         return []
-    return _indicadores_enlaces(texto) + _indicador_texto_vs_destino(texto) + _indicadores_texto(texto)
+    texto = str(texto)
+    indicadores = _indicadores_enlaces(texto) + _indicador_texto_vs_destino(texto) + _indicadores_texto(texto)
+    return [_con_evidencia_original(i, texto) for i in indicadores]
 
 
 def ids(indicadores):
