@@ -12,6 +12,14 @@ ULACIT, Costa Rica.
 
 ![El asistente analizando un correo de phishing](reports/figures/app_conversacion.png)
 
+## Demo en línea
+
+**<!-- TODO(Bryan): pegar aquí el enlace de Streamlit Community Cloud cuando esté publicado -->**
+
+Funciona desde cualquier navegador, también desde el celular, sin instalar nada. La app gratuita **se duerme después
+de unas 12 horas sin uso**: si ves el botón "Yes, get this app back up!", haz clic y espera alrededor de un minuto a
+que despierte. Antes de una presentación conviene abrirla unos 10 minutos antes.
+
 ## Arquitectura
 
 ```mermaid
@@ -43,7 +51,7 @@ flowchart TD
 | `models/` | `v0` (solo inglés), `v1` (bilingüe inicial) y `v2` (modelo final, versión 2.1, con `metadata.json`) |
 | `notebooks/` | 01 datos · 02 modelo base · 02b reentrenamiento · 03 prueba por fuente · 04 evaluación final |
 | `reports/` | Tablas (`.csv`) y figuras (`figures/`) para el informe |
-| `tests/` | 148 pruebas automáticas |
+| `tests/` | 150 pruebas automáticas |
 | `data/` | Ver [data/README.md](data/README.md): los datasets se descargan aparte |
 
 ## Requisitos
@@ -103,20 +111,22 @@ python -m src.entrenar
 El script prueba 12 combinaciones de hiperparámetros, elige con el conjunto de validación, evalúa en prueba y guarda
 `models/v2/` con su `metadata.json`. Tarda alrededor de 1,5 minutos.
 
-Para ejecutar los notebooks hace falta instalar las dependencias extra (incluyen PyTorch, más de 1 GB):
+`requirements.txt` trae solo lo que necesitan la app y el reentrenamiento (es lo que instala la nube). Para los tests y
+los notebooks se instalan las dependencias de desarrollo (incluyen PyTorch, más de 1 GB):
 
 ```bash
-pip install -r requirements-notebooks.txt
+pip install -r requirements-dev.txt
 jupyter lab
 ```
 
 ## Cómo correr las pruebas
 
 ```bash
+pip install -r requirements-dev.txt   # una sola vez: instala pytest
 python -m pytest
 ```
 
-Son 148 pruebas que corren en unos 2 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
+Son 150 pruebas que corren en unos 2 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
 clasificador (incluida la equivalencia exacta con el notebook 02b), cada indicador, los 11 casos de conversación del
 plan, el monitoreo (que nunca guarde el texto) y tres baterías de correos propios que funcionan como pruebas de regresión.
 
@@ -159,6 +169,11 @@ El detalle completo está en los notebooks 03 y 04, y en `reports/`.
 - **Dependencia de la fuente.** Cuando una base no se ve al entrenar, el F1 en esa base cae en promedio 0,19 (notebook 03).
 - **Solo ve el texto.** No verifica el remitente, el dominio real de los enlaces ni los adjuntos, que es lo que haría un
   filtro de correo real.
+- **Registro temporal en la nube.** En Streamlit Community Cloud el disco se borra cada vez que la app se reinicia o se
+  duerme, así que `logs/consultas.csv` y el panel de monitoreo solo muestran las consultas desde el último arranque. Si
+  no se puede escribir, el chat sigue funcionando y la consulta simplemente no queda registrada. La mejora sería guardar
+  el registro en una base de datos externa (por ejemplo, una base gratuita como Supabase o Google Sheets), sin
+  guardar tampoco ahí el texto de los correos.
 - **Reglas en lugar de un modelo de lenguaje.** El chat entiende frases habituales, pero no expresiones muy creativas.
 - **Trabajo futuro:** ajustar un transformer multilingüe a la tarea (*fine-tuning*), recalibrar las probabilidades
   intermedias, agregar correos legítimos donados con consentimiento (ver la sección siguiente) y analizar el

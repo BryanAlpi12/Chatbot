@@ -1,0 +1,15 @@
+# Configuración de Streamlit (local y en Streamlit Community Cloud).
+
+[theme]
+# Azul de acento de la app. No se fija "base", así que se respeta el modo claro u oscuro de cada usuario.
+# Los colores de estado (rojo phishing, amarillo dudoso, verde legítimo) se definen en app.py.
+primaryColor = "#2a78d6"
+font = "sans-serif"
+
+[server]
+# La app no sube archivos (el correo se pega como texto): el límite mínimo cierra esa puerta.
+maxUploadSize = 1
+
+[browser]
+# No enviar estadísticas de uso a Streamlit: el proyecto promete funcionar sin servicios externos.
+gatherUsageStats = false

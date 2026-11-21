@@ -346,9 +346,58 @@ Checklist antes de declarar el proyecto terminado. Muestra a Bryan la evidencia 
 
 ---
 
+## Fase 11: despliegue en Streamlit Community Cloud
+
+**Objetivo:** publicar el chatbot en un enlace público y gratuito que cualquiera pueda usar, incluido el profesor el día de la defensa.
+
+> Netlify no sirve para este proyecto: solo ejecuta funciones en JavaScript, TypeScript o Go, y no corre Python después del build. Se usa **Streamlit Community Cloud** (gratis, se conecta a GitHub). Alternativa si falla: **Hugging Face Spaces**.
+
+**Tareas de preparación (Claude Code)**
+- Verificar el tamaño de todos los archivos de `models/`. GitHub rechaza archivos de más de 100 MB.
+  - Si alguno se pasa, volver a guardarlo comprimido (`joblib.dump(obj, ruta, compress=3)`) y comprobar que las predicciones sean idénticas.
+  - Si aún se pasa, proponer a Bryan reducir `max_features` del TF-IDF y medir el impacto en las métricas antes de decidir.
+- Asegurarse de que los modelos finales (`models/v2/`) **sí estén en git**. Los datasets pesados no deben estarlo.
+- Separar las dependencias:
+  - `requirements.txt`: **solo lo que necesita la app** (streamlit, scikit-learn, joblib, pandas, numpy, etc.), con versiones fijas. Sin `sentence-transformers`, `jupyter`, `matplotlib` ni librerías de los notebooks.
+  - `requirements-dev.txt`: todo lo demás (notebooks, tests, embeddings), con `-r requirements.txt` en la primera línea.
+- Revisar que todas las rutas de `app.py` y `src/` sean **relativas a la raíz del repo** (usar `pathlib.Path(__file__).parent` para construirlas), porque Community Cloud ejecuta desde la raíz.
+- Cargar el modelo con `@st.cache_resource` para que no se recargue en cada mensaje y la app respete el límite de ~1 GB de RAM.
+- Crear `.streamlit/config.toml` en la raíz con el tema visual de la app (colores y fuente) y `[server] maxUploadSize` bajo, si hay subida de archivos.
+- Monitoreo en la nube: el disco es temporal y `logs/consultas.csv` se borra al reiniciar o dormir la app.
+  - Hacer que `monitoreo.py` cree la carpeta `logs/` si no existe y nunca falle si no puede escribir (try/except con aviso en consola).
+  - Documentar esto en el README como limitación, y como mejora futura una base de datos externa.
+- Actualizar el aviso de privacidad de la barra lateral: "No guardamos el texto de los correos. Evita pegar correos con datos personales sensibles."
+- Probar en local, en una carpeta limpia, con un entorno virtual nuevo instalado **solo** con `requirements.txt` (no el dev), y verificar que `streamlit run app.py` funciona y que los 11 casos de la Fase 6 responden bien.
+- Hacer commit y push a la rama `main`. **Avisar a Bryan antes del push.** (Acordado: Claude Code hace el commit y Bryan hace el push.)
+
+**Pasos que hace Bryan (Claude Code debe guiarlo uno por uno)**
+1. Entrar a share.streamlit.io e iniciar sesión con la cuenta de GitHub del repo.
+2. Autorizar el acceso de Streamlit al repositorio (si el repo es privado, aceptar el permiso adicional).
+3. Clic en **Create app** → elegir el repo, la rama `main` y el archivo `app.py`.
+4. En **Advanced settings**, elegir la versión de Python que coincida con la del proyecto (3.12).
+5. Elegir un subdominio claro (ej. `detector-phishing-ulacit`) y clic en **Deploy**.
+6. Esperar el build revisando los logs. Si falla, copiar el error completo y pegárselo a Claude Code.
+
+**Verificación en el enlace público**
+- [ ] La app carga desde el celular y desde otra computadora.
+- [ ] Los 11 casos de prueba de la Fase 6 funcionan igual que en local.
+- [ ] Los 2 casos difíciles y 3 de los correos costarricenses dan el mismo resultado que en local.
+- [ ] El panel de monitoreo registra las consultas de la prueba.
+- [ ] Tiempo de respuesta aceptable (menos de ~2 segundos por análisis tras la primera carga).
+
+**Documentación**
+- Agregar al `README.md` una sección "Demo en línea" con el enlace y una nota: la app se duerme tras unas 12 horas sin uso y tarda un poco en despertar la primera vez.
+- Agregar el enlace a `reports/RESUMEN_TECNICO.md` para el documento final y las diapositivas.
+
+**Criterio de aceptación:** el enlace público funciona desde un dispositivo que no es la Mac de Bryan y pasa la verificación completa.
+
+**Recordatorio para la defensa:** abrir el enlace unos 10 minutos antes de presentar para que la app esté despierta. Tener también la app corriendo en local como respaldo por si falla internet.
+
+---
+
 ## Fuera de alcance (no hacer sin que Bryan lo pida)
 
 - Conectar con Gmail u Outlook, ni leer correos reales del usuario.
 - Usar API de pago o modelos de lenguaje externos.
-- Publicar la app en internet.
+- Publicar la app en otro servicio que no sea el de la Fase 11.
 - Redactar el documento final del proyecto. Eso lo hace el equipo, a partir de `RESUMEN_TECNICO.md`.

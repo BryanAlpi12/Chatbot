@@ -9,7 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from src.clasificador import version_modelo
+from src.clasificador import cargar_modelo, version_modelo
 from src.conversacion import Estado, lineas_indicadores, lineas_palabras, porcentaje, responder
 from src.monitoreo import (ACERTO, SE_EQUIVOCO, cargar_registro, consultas_por_dia, nuevo_id_sesion,
                            registrar_consulta, registrar_retroalimentacion, resumen)
@@ -33,6 +33,16 @@ BIENVENIDA = ("¡Hola! 👋 Soy tu asistente contra el phishing. Pégame el text
 # Colores de estado (reservados para estado, siempre acompañados de emoji y etiqueta)
 ETIQUETAS = {"phishing": "🚨 Phishing", "dudoso": "⚠️ Dudoso", "legitimo": "✅ Legítimo"}
 COLORES = {"phishing": "#d03b3b", "dudoso": "#fab219", "legitimo": "#0ca30c"}
+
+
+@st.cache_resource(show_spinner="Cargando el modelo…")
+def modelo_en_memoria():
+    """Carga el modelo una sola vez por servidor y lo comparten todas las conversaciones.
+
+    cargar_modelo() ya guarda el resultado con lru_cache dentro de src/ (que no depende de Streamlit);
+    st.cache_resource lo deja explícito para Streamlit y muestra un aviso mientras carga la primera vez.
+    """
+    return cargar_modelo()
 
 
 def nueva_conversacion():
@@ -84,9 +94,12 @@ def procesar(mensaje):
     tiempo_ms = (time.perf_counter() - inicio) * 1000
     entrada = {"rol": "assistant", "respuesta": respuesta, "idioma": estado.idioma}
     if respuesta.analisis is not None:
-        # Solo se registran los análisis de correos, y sin su texto (ver src/monitoreo.py)
-        entrada["id_consulta"] = registrar_consulta(respuesta.correo, respuesta.analisis,
-                                                    st.session_state.id_sesion, tiempo_ms, version_modelo())
+        # Solo se registran los análisis de correos, y sin su texto (ver src/monitoreo.py).
+        # Si el registro falla (disco de la nube), no hay id y simplemente no se ofrecen los botones 👍/👎.
+        id_consulta = registrar_consulta(respuesta.correo, respuesta.analisis,
+                                         st.session_state.id_sesion, tiempo_ms, version_modelo())
+        if id_consulta:
+            entrada["id_consulta"] = id_consulta
     st.session_state.mensajes.append(entrada)
 
 
@@ -137,6 +150,7 @@ def panel_monitoreo():
 # ------------------------------------------------------------------ página
 
 st.set_page_config(page_title="Asistente antiphishing", page_icon="🛡️")
+modelo_en_memoria()
 if "estado" not in st.session_state:
     nueva_conversacion()
 
@@ -151,6 +165,8 @@ with st.sidebar:
     st.divider()
     st.warning("**Aviso:** esta es una herramienta de apoyo y puede equivocarse. Ante la duda, verifica con la "
                "entidad por un canal oficial (su app, su página o su número oficial), nunca con los datos del correo.")
+    st.info("🔒 **Privacidad:** no guardamos el texto de los correos. Evita pegar correos con datos personales "
+            "sensibles.")
     st.caption(f"Modelo {version_modelo()} · TF-IDF + regresión logística · funciona sin internet")
 
 st.title("¿Es phishing?")

@@ -1,6 +1,7 @@
-# Dependencias para usar la app, reentrenar (python -m src.entrenar) y correr los tests.
+# Dependencias de la app (streamlit run app.py) y del reentrenamiento (python -m src.entrenar).
+# Es lo único que instala Streamlit Community Cloud. Los notebooks y los tests van en requirements-dev.txt.
 # Versiones fijas: son las del entorno en el que se validó el proyecto (Python 3.15 en macOS),
-# y se comprobó que también existen para Python 3.12 en Windows.
+# y se comprobó que también existen para Python 3.12 en Windows, macOS y Linux.
 numpy==2.5.4
 pandas==3.1.1
 scipy==1.18.1
@@ -8,4 +9,3 @@ scikit-learn==1.9.1
 joblib==1.6.0
 streamlit==1.66.1
 altair==6.3.0
-pytest==9.2.0

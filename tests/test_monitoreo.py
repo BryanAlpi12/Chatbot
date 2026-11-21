@@ -81,3 +81,18 @@ def test_registro_vacio_no_rompe(tmp_path):
     df = cargar_registro(tmp_path / "no_existe.csv")
     assert df.empty
     assert resumen(df)["total"] == 0 and resumen(df)["tasa_acierto"] is None
+
+
+def test_crea_la_carpeta_logs_si_no_existe(tmp_path):
+    ruta = tmp_path / "logs_nuevos" / "consultas.csv"          # como en la nube: la carpeta no existe
+    assert registrar_consulta(CORREOS[0], analizar_correo(CORREOS[0]), "s", 1.0, "v", ruta=ruta)
+    assert len(cargar_registro(ruta)) == 1
+
+
+def test_si_no_puede_escribir_no_rompe(tmp_path):
+    # Un archivo donde debería ir la carpeta: imposible crear logs/ (simula un disco de solo lectura)
+    (tmp_path / "logs").write_text("no soy una carpeta")
+    ruta = tmp_path / "logs" / "consultas.csv"
+    assert registrar_consulta(CORREOS[0], analizar_correo(CORREOS[0]), "s", 1.0, "v", ruta=ruta) is None
+    assert not registrar_retroalimentacion("x", ACERTO, ruta=ruta)
+    assert cargar_registro(ruta).empty

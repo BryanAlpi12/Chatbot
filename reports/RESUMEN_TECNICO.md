@@ -3,6 +3,8 @@
 Este archivo reúne las decisiones y los números finales del proyecto para que el equipo redacte el documento. Cada
 cifra sale de un archivo del repositorio, indicado entre paréntesis, así que se puede comprobar o regenerar.
 
+**Demo en línea:** <!-- TODO(Bryan): enlace de Streamlit Community Cloud --> (para el documento y las diapositivas)
+
 ## 1. Qué hace el sistema
 
 El usuario conversa con un chatbot y le pega el texto de un correo. El sistema responde **phishing**, **legítimo** o
@@ -308,4 +310,4 @@ responder con datos. Si el correo pide la contraseña por correo y el modelo no 
 | Prueba por fuente | `notebooks/03_prueba_por_fuente.ipynb` |
 | Evaluación final, enfoques, reglas | `notebooks/04_evaluacion_final.ipynb` |
 | Tablas y figuras | `reports/`, `reports/figures/` |
-| Pruebas automáticas | `tests/` (148 pruebas, `python -m pytest`) |
+| Pruebas automáticas | `tests/` (150 pruebas, `python -m pytest`) |

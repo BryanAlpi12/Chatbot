@@ -6,15 +6,22 @@ pero no permite reconstruir el contenido.
 
 Estos datos sirven para monitorear el sistema (cuántas consultas, qué veredictos, cuánto tarda)
 y para mejorarlo: los correos marcados con 👎 indican dónde se equivoca el modelo.
+
+El registro nunca debe tumbar el chat. En Streamlit Community Cloud el disco es temporal (se borra
+al reiniciar o dormir la app) y podría no permitir escribir: si una escritura falla, se avisa en la
+consola y la conversación sigue normalmente, solo que esa consulta no queda registrada.
 """
 
 import csv
 import hashlib
+import logging
 import uuid
 from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+
+_log = logging.getLogger(__name__)
 
 RUTA_REGISTRO = Path(__file__).resolve().parents[1] / "logs" / "consultas.csv"
 
@@ -37,9 +44,11 @@ def nuevo_id_sesion():
 
 
 def registrar_consulta(texto, analisis, id_sesion, tiempo_ms, version_modelo, ruta=RUTA_REGISTRO):
-    """Agrega una fila al registro y devuelve su id_consulta (para la retroalimentación)."""
+    """Agrega una fila al registro y devuelve su id_consulta (para la retroalimentación).
+
+    Si no puede escribir, devuelve None: el análisis ya se mostró y no se pierde nada más que el registro.
+    """
     ruta = Path(ruta)
-    ruta.parent.mkdir(parents=True, exist_ok=True)
     fila = {
         "id_consulta": uuid.uuid4().hex,
         "fecha_hora": datetime.now().isoformat(timespec="seconds"),
@@ -55,12 +64,17 @@ def registrar_consulta(texto, analisis, id_sesion, tiempo_ms, version_modelo, ru
         "tiempo_ms": round(float(tiempo_ms), 1),
         "retroalimentacion": "",
     }
-    nuevo = not ruta.exists()
-    with open(ruta, "a", newline="", encoding="utf-8") as f:
-        escritor = csv.DictWriter(f, fieldnames=COLUMNAS)
-        if nuevo:
-            escritor.writeheader()
-        escritor.writerow(fila)
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)      # en la nube la carpeta logs/ no existe al arrancar
+        nuevo = not ruta.exists()
+        with open(ruta, "a", newline="", encoding="utf-8") as f:
+            escritor = csv.DictWriter(f, fieldnames=COLUMNAS)
+            if nuevo:
+                escritor.writeheader()
+            escritor.writerow(fila)
+    except OSError as error:
+        _log.warning("No se pudo guardar la consulta en %s: %s", ruta, error)
+        return None
     return fila["id_consulta"]
 
 
@@ -71,26 +85,35 @@ def registrar_retroalimentacion(id_consulta, valor, ruta=RUTA_REGISTRO):
     ruta = Path(ruta)
     if not ruta.exists():
         return False
-    with open(ruta, newline="", encoding="utf-8") as f:
-        filas = list(csv.DictReader(f))
-    encontrada = False
-    for fila in filas:
-        if fila["id_consulta"] == id_consulta:
-            fila["retroalimentacion"] = valor
-            encontrada = True
-    if encontrada:
-        with open(ruta, "w", newline="", encoding="utf-8") as f:
-            escritor = csv.DictWriter(f, fieldnames=COLUMNAS)
-            escritor.writeheader()
-            escritor.writerows(filas)
+    try:
+        with open(ruta, newline="", encoding="utf-8") as f:
+            filas = list(csv.DictReader(f))
+        encontrada = False
+        for fila in filas:
+            if fila["id_consulta"] == id_consulta:
+                fila["retroalimentacion"] = valor
+                encontrada = True
+        if encontrada:
+            with open(ruta, "w", newline="", encoding="utf-8") as f:
+                escritor = csv.DictWriter(f, fieldnames=COLUMNAS)
+                escritor.writeheader()
+                escritor.writerows(filas)
+    except OSError as error:
+        _log.warning("No se pudo guardar la opinión en %s: %s", ruta, error)
+        return False
     return encontrada
 
 
 def cargar_registro(ruta=RUTA_REGISTRO):
+    """Lee el registro. Si no existe o no se puede leer, devuelve una tabla vacía (el panel lo indica)."""
     ruta = Path(ruta)
     if not ruta.exists():
         return pd.DataFrame(columns=COLUMNAS)
-    df = pd.read_csv(ruta, dtype={"retroalimentacion": str, "ajuste": str}, keep_default_na=False)
+    try:
+        df = pd.read_csv(ruta, dtype={"retroalimentacion": str, "ajuste": str}, keep_default_na=False)
+    except (OSError, pd.errors.ParserError, pd.errors.EmptyDataError) as error:
+        _log.warning("No se pudo leer el registro %s: %s", ruta, error)
+        return pd.DataFrame(columns=COLUMNAS)
     df["fecha_hora"] = pd.to_datetime(df["fecha_hora"])
     return df
 
