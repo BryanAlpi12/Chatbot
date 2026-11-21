@@ -38,3 +38,30 @@ def test_zona_de_duda(prob, esperado):
 def test_texto_corto_se_marca_como_insuficiente():
     assert analizar_correo("Hola, ¿cómo estás?")["texto_suficiente"] is False
     assert analizar_correo("")["texto_suficiente"] is False
+
+
+# ---------------------------------------------------------------- prueba de humo
+
+CASOS = pd.read_csv(RAIZ / "data" / "casos_prueba.csv").fillna("")
+
+
+@pytest.mark.parametrize("caso", CASOS[CASOS["conjunto"] == "notebook 02"].to_dict("records"), ids=lambda c: c["id"])
+def test_humo_12_correos_costarricenses(caso):
+    """Los 12 correos escritos por Bryan (notebook 02) deben seguir bien clasificados con el modelo final."""
+    assert analizar_correo(caso["texto"])["veredicto"] == caso["esperado"]
+
+
+@pytest.mark.parametrize("caso", CASOS[(CASOS["conjunto"] == "Correos.md") & (CASOS["esperado"] != "corto")]
+                         .to_dict("records"), ids=lambda c: c["id"])
+def test_humo_correos_md(caso):
+    """Los casos de Correos.md: correctos, y los 2 difíciles al menos como "dudoso"."""
+    veredicto = analizar_correo(caso["texto"])["veredicto"]
+    permitido = {caso["esperado"], "dudoso"} if caso["nota"] else {caso["esperado"]}
+    assert veredicto in permitido
+
+
+def test_el_modelo_cargado_es_la_version_final():
+    from src.clasificador import cargar_modelo
+    metadata = cargar_modelo()[3]
+    assert metadata["version"] == "v2.1"
+    assert metadata["metricas"]["prueba"]["es"]["f1"] > 0.95 and metadata["metricas"]["prueba"]["en"]["f1"] > 0.98
