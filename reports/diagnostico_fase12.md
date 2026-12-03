@@ -32,7 +32,7 @@ enlaces o pide contraseñas. Las reglas tampoco lo corrigen, por tres huecos:
 3. **No existe un detector de evasión de la verificación** ("estoy en reunión", "no puedo atender llamadas").
 
 Lo único que se detectó fue `secretismo` («mantenga esto confidencial»). La regla R3, que es la que podía escalarlo
-(`src/indicadores.py`, línea 474), exige además una señal de **presión** del conjunto `SENALES_PRESION`
+(`src/indicadores.py`, líneas 466 a 468), exige además una señal de **presión** del conjunto `SENALES_PRESION`
 (urgencia, premio o enlace sospechoso). Como la urgencia no se detectó, R3 no se activó y quedó el veredicto del
 modelo.
 
@@ -44,16 +44,16 @@ afirma cosas que nadie revisó con cuidado.
 
 Es la regla **R4**. Es la única que puede producir "legítimo" con una probabilidad mayor a 0,60. Se activa cuando el
 modelo no está muy seguro (menos de 0,97), no hay señales fuertes de riesgo y el correo dice que no hay que hacer
-nada (`src/indicadores.py`, línea 469). El veredicto final es razonable. El problema es de presentación:
+nada (`src/indicadores.py`, líneas 462 y 463). El veredicto final es razonable. El problema es de presentación:
 `titulo_veredicto()` (`src/conversacion.py`, línea 441) pone siempre la probabilidad del **modelo** al lado del
 veredicto **final**, y cuando las reglas lo cambiaron, se contradicen. Se resuelve en 12.5 separando las dos capas.
 
 ## M05 (verificación de identidad): "dudoso, 84 %" y "no encontré señales concretas"
 
-El modelo dijo phishing (84 %). Como no encontró ninguna señal fuerte, **R2** lo bajó a dudoso (línea 471). La
+El modelo dijo phishing (84 %). Como no encontró ninguna señal fuerte, **R2** lo bajó a dudoso (`src/indicadores.py`, líneas 464 y 465). La
 petición de verificar la identidad no se detectó:
 
-- `solicita_datos` necesita un verbo de pedido seguido de un dato sensible (líneas 185 a 197). Entre los datos
+- `solicita_datos` necesita un verbo de pedido seguido de un dato sensible (`_DATOS_SENSIBLES` y `_RE_PEDIDO`, líneas 176 a 195). Entre los datos
   sensibles está "su identidad", pero el correo dice "complete la confirmación **de** identidad", y "su sesión
   requiere verificación" no tiene ningún dato.
 - No existe un detector específico de verificación de identidad.
