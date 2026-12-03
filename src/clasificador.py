@@ -11,8 +11,8 @@ from pathlib import Path
 import joblib
 import numpy as np
 
-from src.indicadores import ajustar_veredicto, detectar_indicadores
-from src.preprocesamiento import detectar_idioma, limpiar_texto
+from src.indicadores import _fragmento_original, detectar_indicadores, evaluar_riesgo
+from src.preprocesamiento import PALABRAS_VACIAS_EN, detectar_idioma, limpiar_texto
 
 CARPETA_MODELO = Path(__file__).resolve().parents[1] / "models" / "v2"
 
@@ -25,12 +25,18 @@ ZONA_DUDA = (0.40, 0.60)
 MIN_PALABRAS = 5
 
 # Palabras vacías que no se muestran como "influyentes": tienen peso en el modelo, pero
-# decirle al usuario que "la" o "the" lo hizo sospechar no explica nada.
-_PALABRAS_VACIAS = {
-    "el", "la", "los", "las", "de", "del", "al", "que", "en", "y", "a", "o", "un", "una", "por",
-    "con", "para", "se", "lo", "le", "su", "sus", "mi", "tu", "es", "este", "esta", "como",
-    "the", "of", "to", "and", "in", "is", "a", "an", "for", "on", "it", "this", "that",
-}
+# decirle al usuario que "la", "esto" o "the" lo hizo sospechar no explica nada. Lista en español (sin
+# tildes, como queda el texto limpio) más la de inglés de NLTK que ya usa la limpieza. Un término de dos
+# palabras se oculta solo si las dos son vacías ("de seguridad" se muestra).
+_PALABRAS_VACIAS = set("""
+el la los las lo le les un una unos unas de del al a ante bajo con contra desde en entre hacia hasta para por
+segun sin sobre tras y e o u ni que pero sino mas aunque porque pues como cuando donde mientras si no ya muy
+tan tanto se su sus mi mis tu tus nuestro nuestra nuestros nuestras vuestro vuestra me te nos os yo usted ustedes
+el ella ellos ellas este esta estos estas esto ese esa esos esas eso aquel aquella aquello cual cuales quien
+quienes cuyo es son ser sera seran fue fueron era eran sido siendo esta estan estaba estar estado ha han he hemos
+habia hay haber tiene tienen tener tengo hace hacer puede pueden poder todo toda todos todas otro otra otros
+otras mismo misma algo alguno alguna nada cada ambos tambien solo aqui ahi alli asi bien medio vez
+""".split()) | PALABRAS_VACIAS_EN
 
 
 @lru_cache(maxsize=1)
@@ -87,9 +93,10 @@ def analizar_correo(texto, n_palabras=5):
         probabilidad_phishing  número entre 0 y 1
         palabras_influyentes   términos que empujaron hacia el veredicto: [(término, aporte), ...]
         palabras_hacia_phishing / palabras_hacia_legitimo   ambas direcciones, para explicar en detalle
+        como_aparece           {término del vocabulario: cómo está escrito en el correo, con tildes}
         indicadores            señales detectadas con reglas (src/indicadores.py)
         veredicto_modelo       lo que dijo el modelo antes del ajuste por reglas
-        ajuste                 None, "R1" o "R2" (ver indicadores.ajustar_veredicto)
+        ajuste                 None o la regla que cambió el veredicto, "R1" a "R7" (ver indicadores.evaluar_riesgo)
         idioma                 "es" | "en"
         texto_suficiente       False si el texto es demasiado corto para confiar en el modelo
     """
@@ -99,13 +106,18 @@ def analizar_correo(texto, n_palabras=5):
     hacia_phishing, hacia_legitimo = palabras_influyentes(vector, modelo, nombres, n_palabras)
     veredicto_modelo = veredicto_desde_probabilidad(prob)
     indicadores = detectar_indicadores(texto)
-    veredicto, ajuste = ajustar_veredicto(veredicto_modelo, prob, indicadores)
+    veredicto, ajuste = evaluar_riesgo(prob, indicadores, veredicto_modelo)
+    # Cómo aparece cada término en el correo ("direccion general" -> "dirección general"), solo para mostrarlo.
+    # Los marcadores (__url__...) y los pares que cruzan un signo de puntuación se dejan como están.
+    como_aparece = {t: _fragmento_original(t, texto).lower() for t, _ in hacia_phishing + hacia_legitimo
+                    if "__" not in t}
     return {
         "veredicto": veredicto,
         "probabilidad_phishing": prob,
         "palabras_influyentes": hacia_legitimo if veredicto == "legitimo" else hacia_phishing,
         "palabras_hacia_phishing": hacia_phishing,
         "palabras_hacia_legitimo": hacia_legitimo,
+        "como_aparece": como_aparece,
         "indicadores": indicadores,
         "veredicto_modelo": veredicto_modelo,
         "ajuste": ajuste,

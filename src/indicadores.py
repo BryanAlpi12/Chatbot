@@ -376,14 +376,14 @@ def _indicadores_texto(texto):
     negados = _buscar(_RE_NEGACION, t)
     if pedidos and not negados:
         if envios:
-            es = (f"Te pide que le envíes datos sensibles («{envios[0][:70]}»). Ninguna empresa, banco ni "
+            es = (f"Te pide que le envíes datos sensibles («{envios[0]}»). Ninguna empresa, banco ni "
                   "departamento serio pide contraseñas, PIN, tarjeta, cuenta o cédula respondiendo un correo.")
-            en = (f"It asks you to send sensitive data (“{envios[0][:70]}”). No legitimate company, bank or "
+            en = (f"It asks you to send sensitive data (“{envios[0]}”). No legitimate company, bank or "
                   "department asks for passwords, PINs, card or account details by email reply.")
         else:
-            es = (f"Te pide datos sensibles («{pedidos[0][:70]}»). Ingrésalos solo en la aplicación o el sitio "
+            es = (f"Te pide datos sensibles («{pedidos[0]}»). Ingrésalos solo en la aplicación o el sitio "
                   "oficial que tú abras, nunca desde un enlace de correo.")
-            en = (f"It asks for sensitive data (“{pedidos[0][:70]}”). Only enter them in the official app or "
+            en = (f"It asks for sensitive data (“{pedidos[0]}”). Only enter them in the official app or "
                   "website you open yourself, never from an email link.")
         ind = _indicador("solicita_datos", "riesgo", es, en, pedidos)
         ind["por_correo"] = bool(envios)   # True activa la regla R1
@@ -511,12 +511,13 @@ def _fragmento_original(fragmento, texto):
 
 def _con_evidencia_original(indicador, texto):
     """Cambia la evidencia normalizada por la original, también dentro de las comillas del mensaje."""
-    if indicador["id"] in {"enlaces", "enlace_sospechoso", "enlace_enganoso"}:
-        return indicador          # las URLs se muestran en minúsculas a propósito
-    originales = [_fragmento_original(f, texto) for f in indicador["evidencia"]]
+    # Las URL se muestran en minúsculas a propósito; las frases ("haga clic aquí") sí recuperan su forma original
+    de_enlace = indicador["id"] in {"enlaces", "enlace_sospechoso", "enlace_enganoso"}
+    es_url = lambda f: de_enlace and bool(re.search(r"[./]", f))   # noqa: E731
+    originales = [f if es_url(f) else _fragmento_original(f, texto) for f in indicador["evidencia"]]
     for idioma, mensaje in indicador["mensaje"].items():
         for normal, original in zip(indicador["evidencia"], originales):
-            mensaje = mensaje.replace(f"«{normal}»", f"«{original}»")
+            mensaje = mensaje.replace(f"«{normal}»", f"«{original}»").replace(f"“{normal}”", f"“{original}”")
         indicador["mensaje"][idioma] = mensaje
     indicador["evidencia"] = originales
     return indicador

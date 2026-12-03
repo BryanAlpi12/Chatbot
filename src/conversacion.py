@@ -292,12 +292,11 @@ MOTIVO_AJUSTE = {
                  "y eso es suficiente para desconfiar.",
            "en": "The model alone saw it as legitimate, but **it asks you to send sensitive data by email**, which "
                  "is enough to be suspicious."},
-    "R2": {"es": "El vocabulario se parece al de correos de phishing, pero **no encontré ninguna señal concreta de "
-                 "riesgo** (enlaces, pedido de datos, urgencia, adjuntos ni premios). Por eso no lo afirmo: verifica "
-                 "con el remitente por un canal que tú conozcas.",
-           "en": "The wording resembles phishing emails, but **I found no concrete risk signal** (links, data "
-                 "requests, urgency, attachments or prizes). So I won't claim it is: verify with the sender through "
-                 "a channel you already know."},
+    # R2 no enumera señales: la lista de lo que se revisó y no apareció la arma senales_ausentes()
+    "R2": {"es": "El vocabulario se parece al de correos de phishing, pero **no encontré ninguna señal fuerte de "
+                 "riesgo** que lo confirme. Por eso no lo afirmo: verifica con el remitente por un canal que tú conozcas.",
+           "en": "The wording resembles phishing emails, but **I found no strong risk signal** to confirm it. So I "
+                 "won't claim it is: verify with the sender through a channel you already know."},
     "R4": {"es": "El texto se parece en parte a correos de phishing, pero **no tiene enlaces, no pide datos ni ninguna "
                  "acción, y dice expresamente que no tienes que hacer nada**. Un correo así no tiene cómo robarte nada.",
            "en": "The wording partly resembles phishing, but **it has no links, asks for no data or action, and "
@@ -448,28 +447,67 @@ def _lista_natural(elementos, idioma):
     return ", ".join(elementos[:-1]) + y + elementos[-1]
 
 
+def _con_cita(indicador, idioma):
+    """"pide mover dinero («realice una transferencia»)": el nombre de la señal y la frase exacta que la activó."""
+    nombre = indicador["nombre"][idioma]
+    if not indicador.get("fragmento") or indicador["id"] == "enlaces":
+        return nombre
+    return f"{nombre} («{indicador['fragmento']}»)" if idioma == "es" else f"{nombre} (“{indicador['fragmento']}”)"
+
+
+# Cómo se nombra cada señal fuerte cuando NO apareció ("Revisé y no encontré enlaces, urgencia ni premios")
+_NOMBRES_AUSENTES = {
+    "solicita_datos": {"es": "pedidos de datos", "en": "data requests"},
+    "solicitud_financiera": {"es": "pedidos de dinero", "en": "money requests"},
+    "verificacion_identidad": {"es": "pedidos de verificar tu identidad", "en": "identity checks"},
+    "cambio_bancario": {"es": "cambios de cuenta bancaria", "en": "bank account changes"},
+    "enlaces": {"es": "enlaces", "en": "links"},
+    "urgencia": {"es": "urgencia", "en": "urgency"},
+    "premio_dinero": {"es": "premios", "en": "prizes"},
+    "secretismo": {"es": "pedidos de confidencialidad", "en": "requests for secrecy"},
+    "evasion_verificacion": {"es": "excusas para que no lo confirmes", "en": "excuses to keep you from confirming"},
+}
+
+
+def senales_ausentes(analisis, idioma):
+    """Frase con las señales fuertes que SÍ se revisaron y no aparecieron (en vez de una frase fija).
+
+    Todas las reglas se evalúan siempre; esta frase solo nombra las que no se activaron, así que nunca
+    afirma "no hay urgencia" en un correo que la tiene.
+    """
+    encontrados = {i["id"] for i in analisis["indicadores"]}
+    ausentes = [nombres[idioma] for id_, nombres in _NOMBRES_AUSENTES.items()
+                if id_ in SENALES_FUERTES and id_ not in encontrados]
+    if not ausentes:
+        return ""
+    if len(ausentes) == 1:
+        return f"Revisé y no encontré {ausentes[0]}." if idioma == "es" else f"I checked and found no {ausentes[0]}."
+    return (f"Revisé y no encontré {', '.join(ausentes[:-1])} ni {ausentes[-1]}." if idioma == "es" else
+            f"I checked and found no {', '.join(ausentes[:-1])} or {ausentes[-1]}.")
+
+
 def resumen_senales(analisis, idioma):
-    riesgo = [NOMBRES_INDICADOR[i["id"]][idioma] for i in analisis["indicadores"] if i["tipo"] == "riesgo"]
-    confianza = [NOMBRES_INDICADOR[i["id"]][idioma] for i in analisis["indicadores"] if i["tipo"] == "confianza"]
+    ordenados = sorted(analisis["indicadores"], key=lambda i: -i["peso"])
+    riesgo = [_con_cita(i, idioma) for i in ordenados if i["tipo"] == "riesgo"]
+    confianza = [_con_cita(i, idioma) for i in ordenados if i["tipo"] == "confianza"]
     partes = []
     if riesgo:
         partes.append(("Lo que me hizo sospechar: " if idioma == "es" else "What made me suspicious: ")
                       + _lista_natural(riesgo, idioma) + ".")
     if confianza:
         partes.append(("A su favor: " if idioma == "es" else "In its favor: ") + _lista_natural(confianza, idioma) + ".")
-    if not partes:
-        partes.append("No encontré señales concretas como enlaces, urgencia o pedidos de datos; me baso en el "
-                      "lenguaje del correo." if idioma == "es" else
-                      "I didn't find concrete signals like links, urgency or data requests; I'm going by the "
-                      "email's wording.")
-    return " ".join(partes)
+    if not any(i["id"] in SENALES_FUERTES for i in analisis["indicadores"]):
+        partes.append(senales_ausentes(analisis, idioma))
+    return " ".join(p for p in partes if p)
 
 
 def lineas_indicadores(analisis, idioma):
-    """Para el expander "Señales que encontré"."""
+    """Para el expander "Señales que encontré". Nunca queda vacío."""
     if not analisis["indicadores"]:
-        return ["No encontré señales concretas." if idioma == "es" else "I didn't find concrete signals."]
-    return [f"{'🟢' if i['tipo'] == 'confianza' else '🔴'} {i['mensaje'][idioma]}" for i in analisis["indicadores"]]
+        return [("No encontré señales de reglas en este correo. " if idioma == "es"
+                 else "I didn't find any rule-based signals in this email. ") + senales_ausentes(analisis, idioma)]
+    ordenados = sorted(analisis["indicadores"], key=lambda i: -i["peso"])
+    return [f"{'🟢' if i['tipo'] == 'confianza' else '🔴'} {i['mensaje'][idioma]}" for i in ordenados]
 
 
 def _palabra_legible(termino, idioma):
@@ -485,10 +523,13 @@ def lineas_palabras(analisis, idioma, n=5):
     lineas = []
     for clave, etiqueta in [("palabras_hacia_phishing", ("Hacia phishing", "Toward phishing")),
                             ("palabras_hacia_legitimo", ("Hacia legítimo", "Toward legitimate"))]:
-        palabras = [f"`{_palabra_legible(p, idioma)}`" for p, _ in analisis[clave][:n]]
+        formas = analisis.get("como_aparece", {})
+        palabras = [f"`{_palabra_legible(formas.get(p, p), idioma)}`" for p, _ in analisis[clave][:n]]
         if palabras:
             lineas.append(f"**{etiqueta[0] if idioma == 'es' else etiqueta[1]}:** " + ", ".join(palabras))
-    return lineas or ["(sin palabras destacadas)" if idioma == "es" else "(no notable words)"]
+    return lineas or ["El modelo no destacó palabras de este correo: es muy corto o casi todas sus palabras son comunes."
+                      if idioma == "es" else
+                      "The model didn't single out any words: the email is very short or its words are all common."]
 
 
 def _respuesta_analisis(analisis, idioma, introduccion=None, correo=None):
