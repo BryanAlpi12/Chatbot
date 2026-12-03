@@ -395,6 +395,164 @@ Checklist antes de declarar el proyecto terminado. Muestra a Bryan la evidencia 
 
 ---
 
+## Fase 12: robustez frente a fraude BEC, explicaciones coherentes y batería de evaluación local
+
+**Contexto:** en las pruebas manuales (16 correos), el bot falló en patrones que los datasets públicos casi no traen:
+
+| Caso | Resultado | Problema |
+|---|---|---|
+| M03: "realice una transferencia antes de finalizar la jornada… estoy en reunión… mantenga esto confidencial" | Legítimo (28 %) | **Falso negativo grave** (fraude tipo BEC). Además, dijo que no había urgencia cuando sí la había |
+| M02: compra con tarjeta | "✅ Parece legítimo (probabilidad de phishing: 77 %)" | Veredicto y número contradictorios |
+| M05: "su sesión requiere verificación… complete la confirmación de identidad" | Dudoso (84 %) | Dice "no encontré señales concretas", pero la solicitud de verificar identidad es una señal |
+| M06: directorio de proveedores | Dudoso (88 %) | Probabilidad excesiva sin evidencia: posible falso positivo por vocabulario |
+| Todos | — | Las secciones "Señales que encontré" y "Palabras que más pesaron" aparecieron vacías |
+
+**Decisión de diseño:** **NO reentrenar el modelo** en esta fase. El modelo de lenguaje ya tiene buenas métricas. Los fallos son de cobertura de patrones, explicaciones y presentación. La solución es reforzar la capa de reglas (sistema híbrido: modelo + reglas) y medir con una batería fija. Cualquier cambio al modelo (calibración) se hace solo si mejora la batería y no empeora las métricas de prueba.
+
+---
+
+### 12.1 Diagnóstico primero (no cambiar nada todavía)
+
+- Reproducir los 6 casos (M01 a M06) en local y mostrar a Bryan, para cada uno: la probabilidad cruda del modelo, la probabilidad o el veredicto final tras las reglas, qué reglas se activaron y qué devuelve exactamente `analizar_correo()`.
+- **Verificar si las secciones vacías son un bug o solo un expander cerrado** (al copiar el texto de la app no se copia el contenido de un `st.expander`). Revisar el dict que devuelve el clasificador y lo que renderiza `app.py`.
+  - Si `palabras_influyentes` o `indicadores` vienen vacíos en el dict, es un bug de lógica: encontrar la causa.
+  - Si vienen llenos y la UI no los muestra, es un bug de interfaz.
+  - Si todo está bien, documentarlo y seguir.
+- Explicar a Bryan, con la línea de código exacta, por qué en M03 el detector de urgencia no encontró "antes de finalizar la jornada".
+
+**Criterio:** un informe corto de la causa de cada problema antes de tocar código.
+
+---
+
+### 12.2 Batería de evaluación local (dataset propio, solo para evaluar)
+
+- Crear `data/bateria_cr/bateria.csv` con las columnas: `id`, `asunto`, `cuerpo`, `etiqueta` (phishing / legitimo), `categoria` (credenciales, bec, cambio_cuenta, paquete, premio, verificacion_identidad, transaccional, institucional, comercial, otro), `idioma`, `fuente` (real_anonimizado / ejemplo_publico / redactado_equipo) y `notas`.
+- Incluir los 16 correos ya probados (los 12 costarricenses y M01 a M06). **Pedirle a Bryan los textos.** Las etiquetas esperadas de M01 a M06 son: M01 phishing (o al menos dudoso), M02 legítimo, M03 phishing, M04 legítimo, M05 phishing (o al menos dudoso), M06 legítimo.
+- Proponer a Bryan una plantilla de unos 40 casos adicionales para completar entre el equipo (objetivo total: 50 a 60, mitad phishing y mitad legítimos), con **pares parecidos** para obligar al sistema a distinguir:
+  - Transferencia urgente de "Gerencia" (phishing) ↔ solicitud de pago normal con número de orden de compra y canal habitual (legítimo).
+  - Cambio de cuenta bancaria de un proveedor (phishing) ↔ aviso de cambio de horario de pagos sin datos bancarios (legítimo).
+  - "Verifique su identidad para ver el documento" (phishing) ↔ notificación de documento compartido por un compañero conocido (legítimo).
+  - Paquete retenido de Correos de CR con pago de arancel (phishing) ↔ notificación de entrega sin pagos (legítimo).
+  - SINPE Móvil / banco pidiendo clave (phishing) ↔ comprobante de transferencia sin pedir nada (legítimo).
+  - Hacienda/ATV o CCSS con enlace y amenaza (phishing) ↔ recordatorio institucional sin enlace (legítimo).
+  - Versiones en inglés de algunos pares.
+- **Reglas de la batería:**
+  - Nunca se usa para entrenar ni para ajustar el modelo, solo para evaluar.
+  - Se anonimizan nombres, números de cuenta y teléfonos reales (`[NOMBRE]`, `[CUENTA]`).
+  - No inventar números de teléfono, URLs reales ni nombres de personas reales.
+- Crear `src/evaluar_bateria.py` (ejecutable con `python -m src.evaluar_bateria`) que:
+  - corra todos los casos;
+  - guarde `reports/bateria_resultados_<fecha>.csv` con la probabilidad del modelo, el veredicto final, las reglas activadas y si acertó;
+  - muestre accuracy, recall de phishing, tasa de falsos negativos, tasa de "dudosos" y aciertos por categoría;
+  - genere una matriz de confusión de 3 columnas (phishing / dudoso / legítimo) en `reports/figures/`.
+- Correr la batería **ANTES** de cualquier cambio y guardar ese resultado como línea base.
+
+**Criterio:** existe la línea base guardada y reproducible.
+
+---
+
+### 12.3 Nuevas reglas: fraude financiero y BEC (`src/indicadores.py`)
+
+Cada detector devuelve: `id`, `nombre`, `fragmento` (el texto exacto que la activó), `peso` y `mensaje` para el usuario. Usar expresiones regulares sobre el texto **normalizado** (minúsculas, sin tildes), con variantes en español e inglés.
+
+| Detector | Ejemplos de patrones (ampliar y documentar) |
+|---|---|
+| `solicitud_financiera` | transferencia, transferir, realice el pago, depósito, pago pendiente, factura pendiente, sinpe, wire transfer, payment, invoice |
+| `cambio_cuenta_bancaria` | nueva cuenta, cambio de cuenta, actualizar datos bancarios, cuenta iban, new bank account, updated banking details |
+| `urgencia` (ampliado) | urgente, hoy, de inmediato, inmediatamente, a la brevedad, lo antes posible, antes de finalizar la jornada / el día, en las próximas X horas, último aviso, asap, today, end of day |
+| `confidencialidad` | confidencial, discreción, no lo comente, mantenga esta solicitud en privado, keep this confidential |
+| `evasion_verificacion` | estoy en una reunión, no puedo atender llamadas, no me llame, solo por correo, I'm in a meeting, can't take calls |
+| `autoridad` | dirección general, gerencia general, gerente, director, ceo, presidente, junta directiva |
+| `verificacion_identidad` | verifique su identidad, confirme su identidad, verificación requerida, valide su cuenta, confirm your identity, verify your account, identity confirmation |
+| (los ya existentes) | enlaces, credenciales, premios, saludo genérico, adjuntos |
+
+**Combinaciones (riesgo compuesto)**, en una función `evaluar_riesgo(prob_modelo, indicadores)` documentada:
+- `solicitud_financiera` + (`urgencia` o `confidencialidad` o `evasion_verificacion`) → mínimo **dudoso**. Con 2 o más de esas tres → **phishing**, aunque el modelo diga legítimo. Así M03 queda como phishing.
+- `cambio_cuenta_bancaria` → mínimo **dudoso**, siempre (M01).
+- `verificacion_identidad` → mínimo **dudoso**. Combinada con enlaces o con urgencia → **phishing**.
+- `autoridad` sola **no** cambia nada; solo suma como agravante en combinación.
+- Una regla **nunca** convierte en legítimo un correo con probabilidad del modelo alta si hay una señal de riesgo. Las reglas solo pueden **bajar** el riesgo cuando se cumplen *todas* las condiciones de "correo inofensivo" (sin enlaces, sin solicitud de datos, sin solicitud financiera, sin adjuntos, sin verificación de identidad) **y** la probabilidad está por debajo de un tope que se define con la batería. Documentar ese tope.
+
+**Tests:** en `tests/test_indicadores.py`, cada detector con al menos 2 ejemplos positivos y 2 negativos. Incluir trampas como "transferencia de conocimiento" o "el pago de la beca ya está disponible en su cuenta institucional", que no deben activar el riesgo compuesto por sí solas.
+
+**Criterio:** M03 queda como phishing y M01 y M05 como dudoso o phishing, sin que M02, M04 ni los legítimos de la batería suban de nivel.
+
+---
+
+### 12.4 Explicaciones coherentes y verificables
+
+- **Regla de oro:** el bot **solo menciona señales que un detector encontró**, y siempre puede citar el fragmento: *"Pide una transferencia («realice una transferencia antes de finalizar la jornada»)"*.
+- Eliminar las frases genéricas del tipo "no encontré enlaces, urgencia ni pedidos de datos". Reemplazarlas por una frase construida a partir de los detectores que **sí** se evaluaron y no se activaron.
+- "Palabras que más pesaron": verificar que se calculen sobre el texto **limpio** con el vocabulario del TF-IDF (coeficiente × valor TF-IDF del término en ese correo). Mostrar solo términos presentes en el correo, sin los tokens internos `__url__` ni `__num__`, o traducidos a "enlaces" y "números".
+- Si una sección no tiene contenido, mostrar un texto explícito ("No encontré señales de reglas en este correo"), nunca una sección vacía.
+- Test automático: para cada caso de la batería, toda señal mencionada en la respuesta debe tener su `fragmento` contenido en el texto del correo.
+
+---
+
+### 12.5 Presentación sin contradicciones (`app.py` / `conversacion.py`)
+
+- Separar visualmente **dos capas**:
+  1. **Modelo de lenguaje:** "El texto se parece a phishing en un 77 %."
+  2. **Evaluación final** (modelo + reglas): 🚨 Phishing / ⚠️ Dudoso / ✅ Bajo riesgo, con una frase que explique por qué la decisión final coincide o difiere del modelo.
+- El encabezado del mensaje **solo muestra el veredicto final**. Nunca "✅ Parece legítimo (probabilidad de phishing: 77 %)".
+- Cambiar la etiqueta "Parece legítimo" por **"Bajo riesgo"** cuando la decisión venga de las reglas y no del modelo, porque es más honesto.
+- Actualizar las respuestas a "¿por qué?" para que expliquen ambas capas.
+
+---
+
+### 12.6 Calibración en español (solo si mejora)
+
+- En un notebook `notebooks/05_calibracion_y_bateria.ipynb`:
+  - Curva de calibración del modelo actual **solo en la validación de español**.
+  - Probar `CalibratedClassifierCV` (sigmoid e isotonic) ajustado sobre la validación (no sobre la prueba) y comparar Brier score y curva de calibración.
+  - Revisar los límites de la zona "dudoso" con la batería y con la validación.
+- **Adoptar la calibración solo si** mejora el Brier score en validación, no empeora el F1 en la prueba original (español e inglés) en más de 0,01 y no aumenta los falsos negativos de la batería. Si no cumple, se descarta y se documenta que se probó.
+- Si se adopta, guardar como `models/v3/` con su `metadata.json` (no sobrescribir v2).
+
+---
+
+### 12.7 Medición final y comparación
+
+- Volver a correr la batería y comparar contra la línea base en una tabla, en `reports/bateria_comparacion.csv` y en un gráfico: accuracy, recall de phishing, falsos negativos, % de dudosos, aciertos por categoría.
+- Volver a correr la prueba original (español e inglés) para confirmar que no hubo regresión.
+- Correr `pytest` completo.
+- Volver a desplegar en Streamlit Community Cloud y probar M01 a M06 en el enlace público.
+
+---
+
+### 12.8 Insumos para la defensa (agregar a `reports/RESUMEN_TECNICO.md`)
+
+- Explicar el **sistema híbrido**: por qué el modelo solo no detecta BEC (los datasets públicos son casi todos phishing de credenciales y enlaces) y cómo las reglas cubren ese hueco de forma explicable.
+- Tabla de antes y después de la batería, con el caso M03 como ejemplo central.
+- **Limitaciones honestas:**
+  - la batería es pequeña: sirve para detectar fallos, no es una medida estadística;
+  - las reglas pueden dar falsos positivos con lenguaje financiero legítimo;
+  - el modelo no revisa los enlaces reales ni el remitente;
+  - el español sigue teniendo pocos datos.
+- **Trabajo futuro:**
+  - corpus BEC en español para reentrenar;
+  - análisis de encabezados y del dominio del remitente;
+  - aprendizaje continuo con la retroalimentación 👍/👎 del monitoreo.
+- Preguntas probables y respuestas:
+  - ¿Por qué no reentrenaron para M03?
+  - ¿No es "hacer trampa" usar reglas?
+  - ¿Cómo evitaron que las reglas den falsos positivos?
+  - ¿Cómo saben que no empeoraron el modelo?
+
+---
+
+**Criterio de aceptación de la Fase 12:**
+- [ ] M03 se clasifica como phishing, y M01 y M05 como dudoso o phishing.
+- [ ] M02, M04 y M06 no suben de nivel (M06 idealmente baja a bajo riesgo o dudoso con una explicación razonable).
+- [ ] Ninguna respuesta muestra un veredicto que contradiga el número que lo acompaña.
+- [ ] Ninguna sección de explicación aparece vacía, y toda señal citada existe en el texto.
+- [ ] La batería es igual o mejor que la línea base en recall de phishing, sin aumentar los falsos negativos.
+- [ ] No hay regresión en las métricas de prueba originales.
+- [ ] `pytest` está en verde y la app pública está actualizada.
+- [ ] Commit por cada subfase (12.1 a 12.8), con aviso a Bryan antes del push.
+
+---
+
 ## Fuera de alcance (no hacer sin que Bryan lo pida)
 
 - Conectar con Gmail u Outlook, ni leer correos reales del usuario.
