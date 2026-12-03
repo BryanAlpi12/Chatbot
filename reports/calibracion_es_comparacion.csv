@@ -1,0 +1,7 @@
+método,brier_validacion,diferencia_vs_v2,ic95_inferior,ic95_superior,conjunto,brier_prueba_es,f1_prueba_es,f1_prueba_en,falsos_negativos_bateria,casos_bateria_que_cambian
+v2 (sin calibrar),0.03970419072940588,0.0,0.0,0.0,validación (validación cruzada),,,,,
+sigmoide,0.03738931977453657,-0.0023426644234039373,-0.007854421100723815,0.0024508074636663203,validación (validación cruzada),,,,,
+isotónica,0.040642027796783685,0.001029003913425827,-0.007472725228412198,0.00933733764320917,validación (validación cruzada),,,,,
+v2 (sin calibrar),,,,,prueba y batería,0.026431368464491404,0.967741935483871,0.9888250814837809,0.0,0.0
+sigmoide,,,,,prueba y batería,0.029669019540625695,0.9629629629629629,0.9888250814837809,0.0,0.0
+isotónica,,,,,prueba y batería,0.03146930256769199,0.9473684210526315,0.9888250814837809,0.0,0.0

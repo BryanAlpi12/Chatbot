@@ -1,0 +1,10 @@
+zona,conjunto,dudosos,falsos_negativos,falsos_positivos
+"[0.40, 0.60)",validación es,4,5,6
+"[0.40, 0.60)",validación en,89,38,42
+"[0.40, 0.60)",batería (solo modelo),3,1,3
+"[0.35, 0.65)",validación es,7,5,5
+"[0.35, 0.65)",validación en,131,36,38
+"[0.35, 0.65)",batería (solo modelo),3,1,3
+"[0.30, 0.70)",validación es,11,4,3
+"[0.30, 0.70)",validación en,187,31,31
+"[0.30, 0.70)",batería (solo modelo),3,1,3
