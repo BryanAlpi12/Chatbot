@@ -207,3 +207,137 @@ def test_la_evidencia_se_muestra_con_las_tildes_originales():
     assert "«Envíe su contraseña»" in por_id["solicita_datos"]["mensaje"]["es"]
     assert "Ganó" in por_id["premio_dinero"]["evidencia"]
     assert "suspendida" in por_id["urgencia"]["evidencia"]      # sin tilde que recuperar, y sin mayúsculas
+
+
+# ================================================================ Fase 12: fraude financiero y BEC
+
+from src.indicadores import evaluar_riesgo   # noqa: E402
+
+
+def _ids(texto):
+    return ids(detectar_indicadores(texto))
+
+
+@pytest.mark.parametrize("detector, positivos, negativos", [
+    ("solicitud_financiera",
+     ["Necesito que realice una transferencia hoy.", "Favor tramitar el pago de las facturas pendientes.",
+      "Please wire the funds to the account below.", "We have an outstanding invoice that must be paid."],
+     ["La transferencia de conocimiento será el martes.", "El pago de la beca ya está disponible en su cuenta institucional.",
+      "Con la app puedes hacer transferencias a cualquier banco.", "Thanks for the payment, see you next week."]),
+    ("evasion_verificacion",
+     ["Estoy en una reunión y no puedo atender llamadas.", "No me llame, respóndame solo por correo.",
+      "I'm in a meeting and can't take calls right now.", "Please do not call, reply only by email."],
+     ["La reunión de mañana se pasa a las 3 p. m.", "Me avisan por este medio si hay cambios.",
+      "Call me if you have questions.", "The meeting notes are attached."]),
+    ("autoridad",
+     ["Saludos, Dirección General", "Mensaje del gerente general", "Sent on behalf of the CEO"],
+     ["Saludos, Coordinación Académica", "El equipo de soporte", "The support team"]),
+    ("verificacion_identidad",
+     ["Es necesario validar tu identidad mediante el portal.", "Verifique su identidad para continuar.",
+      "Necesitamos confirmar que la información de acceso a su cuenta sigue siendo válida.",
+      "Please complete the identity confirmation process.", "Your current access session requires verification."],
+     ["Explicamos los mecanismos para verificar tu identidad en los términos y condiciones.",
+      "Header validation required for the build.", "Nunca le pediremos su contraseña.",
+      "Revisa la plataforma para ver tus calificaciones."]),
+])
+def test_detectores_bec(detector, positivos, negativos):
+    for texto in positivos:
+        assert detector in _ids(texto), texto
+    for texto in negativos:
+        assert detector not in _ids(texto), texto
+
+
+@pytest.mark.parametrize("texto", [
+    "Por favor, mantenga esta solicitud confidencial.", "Keep this request confidential until Friday.",
+])
+def test_confidencialidad_ampliada(texto):
+    assert "secretismo" in _ids(texto)
+
+
+@pytest.mark.parametrize("texto", [
+    "Necesito que lo haga antes de finalizar la jornada.", "Debe completarse para mantener habilitadas las funciones.",
+    "Please send it by end of day.",
+])
+def test_urgencia_ampliada(texto):
+    assert "urgencia" in _ids(texto)
+
+
+@pytest.mark.parametrize("texto", ["Hoy tenemos reunión a las 3.", "Today is the team lunch."])
+def test_hoy_y_today_sueltos_no_son_urgencia(texto):
+    assert "urgencia" not in _ids(texto)
+
+
+@pytest.mark.parametrize("texto", [
+    "Le informamos que nuestra empresa ha actualizado sus datos bancarios.",
+    "Las transferencias deberán realizarse a la nueva cuenta indicada.",
+])
+def test_cambio_de_cuenta_ampliado(texto):
+    assert "cambio_bancario" in _ids(texto)
+
+
+def test_cada_indicador_trae_nombre_fragmento_y_peso():
+    texto = "Necesito que realice una transferencia antes de finalizar la jornada. Estoy en una reunión."
+    for i in detectar_indicadores(texto):
+        assert set(i["nombre"]) == {"es", "en"}
+        assert i["fragmento"] and i["fragmento"] in texto       # la cita existe tal cual en el correo
+        assert isinstance(i["peso"], int)
+
+
+# ---------------------------------------------------------------- combinaciones (evaluar_riesgo)
+
+def _decidir(texto, prob):
+    return evaluar_riesgo(prob, detectar_indicadores(texto))
+
+
+def test_r5_fraude_del_ceo_completo_es_phishing_aunque_el_modelo_diga_legitimo():
+    texto = ("Necesito que realice una transferencia antes de finalizar la jornada. Estoy en una reunión y no "
+             "puedo atender llamadas. Mantenga esta solicitud confidencial. Dirección General")
+    assert _decidir(texto, 0.05) == ("phishing", "R5")
+
+
+def test_r5_pedido_de_dinero_con_un_solo_agravante_es_dudoso():
+    assert _decidir("Por favor realice la transferencia antes de finalizar la jornada.", 0.10) == ("dudoso", "R5")
+
+
+def test_r5_la_autoridad_sola_no_agrava():
+    assert _decidir("Favor realizar el pago del proveedor. Gerencia General", 0.10) == ("legitimo", None)
+
+
+def test_r5_autoridad_suma_si_ya_hay_presion():
+    assert _decidir("Realice el pago antes de finalizar la jornada. Gerencia General", 0.10) == ("phishing", "R5")
+
+
+def test_r6_cambio_de_cuenta_siempre_es_al_menos_dudoso():
+    assert _decidir("Utilizaremos una nueva cuenta bancaria para recibir los pagos.", 0.05) == ("dudoso", "R6")
+
+
+def test_r7_verificacion_de_identidad():
+    assert _decidir("Es necesario validar tu identidad mediante el portal de acceso.", 0.10) == ("dudoso", "R7")
+    assert _decidir("Verifique su identidad en las próximas 24 horas.", 0.10) == ("phishing", "R7")
+
+
+@pytest.mark.parametrize("texto", [
+    "La transferencia de conocimiento entre equipos será el martes antes de finalizar la jornada.",
+    "El pago de la beca ya está disponible en su cuenta institucional. Estoy en una reunión, hablamos luego.",
+])
+def test_trampas_no_activan_el_riesgo_compuesto(texto):
+    assert _decidir(texto, 0.05) == ("legitimo", None)
+
+
+def test_ninguna_regla_libera_un_correo_con_senal_de_riesgo():
+    # Probabilidad baja del modelo, pero hay pedido de dinero con urgencia: nunca puede quedar legítimo
+    veredicto, _ = _decidir("Realice el pago pendiente de inmediato.", 0.02)
+    assert veredicto != "legitimo"
+
+
+# ---------------------------------------------------------------- criterio de la Fase 12 con la batería
+
+def test_criterio_fase12_en_la_bateria():
+    from src.evaluar_bateria import cargar_bateria, evaluar
+    r = evaluar(cargar_bateria()).set_index("id")
+    assert r.loc["C12", "veredicto_final"] == "phishing"                         # M03, fraude del CEO
+    for caso in ["C05", "C10", "C14", "C07", "C01"]:                              # M01, M05 y similares
+        assert r.loc[caso, "veredicto_final"] in {"phishing", "dudoso"}, caso
+    assert r.loc["C11", "veredicto_final"] == "legitimo"                         # M02 no sube
+    assert r.loc["C15", "veredicto_final"] in {"legitimo", "dudoso"}             # M06 no sube a phishing
+    assert not r["falso_negativo"].any() and not r["falso_positivo"].any()

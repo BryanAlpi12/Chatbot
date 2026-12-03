@@ -15,7 +15,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from src.clasificador import analizar_correo
-from src.indicadores import SENALES_FUERTES, detectar_indicadores, extraer_urls
+from src.indicadores import NOMBRES_INDICADOR, SENALES_FUERTES, detectar_indicadores, extraer_urls
 from src.preprocesamiento import detectar_idioma
 
 # Un mensaje con al menos estas palabras se trata como correo aunque no tenga otras señales.
@@ -257,21 +257,6 @@ TEXTOS = {
     },
 }
 
-NOMBRES_INDICADOR = {
-    "enlaces": {"es": "enlaces", "en": "links"},
-    "enlace_sospechoso": {"es": "un enlace sospechoso", "en": "a suspicious link"},
-    "enlace_enganoso": {"es": "un enlace engañoso", "en": "a deceptive link"},
-    "urgencia": {"es": "urgencia o amenazas", "en": "urgency or threats"},
-    "solicita_datos": {"es": "pedido de datos sensibles", "en": "a request for sensitive data"},
-    "premio_dinero": {"es": "promesa de dinero o premios", "en": "a promise of money or prizes"},
-    "saludo_generico": {"es": "saludo genérico", "en": "a generic greeting"},
-    "adjunto": {"es": "un adjunto", "en": "an attachment"},
-    "canal_oficial": {"es": "remite a un canal oficial", "en": "refers to an official channel"},
-    "sin_accion": {"es": "no te pide hacer nada", "en": "doesn't ask you to do anything"},
-    "cambio_bancario": {"es": "anuncia un cambio de cuenta bancaria", "en": "announces a change of bank account"},
-    "secretismo": {"es": "pide discreción o evitar canales normales", "en": "asks for secrecy or to avoid normal channels"},
-}
-
 RECOMENDACION = {
     "phishing": {
         "es": "**Mi recomendación:** no hagas clic en los enlaces, no respondas y no abras adjuntos. Si dice venir "
@@ -317,6 +302,20 @@ MOTIVO_AJUSTE = {
                  "acción, y dice expresamente que no tienes que hacer nada**. Un correo así no tiene cómo robarte nada.",
            "en": "The wording partly resembles phishing, but **it has no links, asks for no data or action, and "
                  "explicitly says you don't need to do anything**. An email like that has no way to steal from you."},
+    "R5": {"es": "El texto no se parece al phishing típico, pero **pide mover dinero con presión** (apuro, secreto o "
+                 "evitar que lo confirmes). Es el patrón del fraude del CEO: confirma siempre por teléfono o en persona "
+                 "con quien supuestamente lo pide.",
+           "en": "The wording doesn't look like typical phishing, but **it asks you to move money under pressure** "
+                 "(a rush, secrecy or avoiding confirmation). That's the CEO-fraud pattern: always confirm by phone or "
+                 "in person with whoever supposedly asked."},
+    "R6": {"es": "El modelo por sí solo lo veía legítimo, pero **anuncia un cambio de cuenta bancaria para pagos**. "
+                 "Antes de pagar a una cuenta nueva, confírmalo por teléfono con un contacto que ya conocías.",
+           "en": "The model alone saw it as legitimate, but **it announces a change of bank account for payments**. "
+                 "Before paying into a new account, confirm by phone with a contact you already knew."},
+    "R7": {"es": "**Te pide verificar tu identidad o tu acceso.** Si crees que el aviso es real, entra tú a la "
+                 "aplicación o página oficial; nunca lo hagas desde el correo.",
+           "en": "**It asks you to verify your identity or access.** If you think the notice is real, open the "
+                 "official app or website yourself; never do it from the email."},
     "R3": {"es": "El modelo por sí solo lo veía legítimo, pero **junta varias señales de riesgo a la vez**, y eso "
                  "es motivo suficiente para verificar antes de actuar.",
            "en": "The model alone saw it as legitimate, but **it combines several risk signals at once**, which is "

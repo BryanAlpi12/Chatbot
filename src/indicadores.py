@@ -49,6 +49,24 @@ def _buscar_sin_negar(patron, texto):
     return vistos
 
 
+# Una posibilidad justo antes no es un pedido: "para que puedas hacer transferencias", "podrá realizar pagos".
+_RE_POSIBILIDAD_PREVIA = re.compile(
+    r"\b(?:puedas|puedes|puede|pueden|podra|podras|podran|podes|permite|permitira|para que|you can|you may|allows? you to)"
+    r"\b(?:\W+\w+){0,2}\W*$")
+
+
+def _buscar_pedido(patron, texto):
+    """Como _buscar, pero descarta lo que se describe como posibilidad y no como pedido."""
+    vistos = []
+    for m in re.finditer(patron, texto):
+        frase = m.group(0).strip()
+        if _RE_POSIBILIDAD_PREVIA.search(texto[max(0, m.start() - 40): m.start()]):
+            continue
+        if frase not in vistos:
+            vistos.append(frase)
+    return vistos
+
+
 def _indicador(id_, tipo, es, en, evidencia):
     return {"id": id_, "tipo": tipo, "mensaje": {"es": es, "en": en}, "evidencia": evidencia}
 
@@ -170,6 +188,14 @@ _URGENCIA = (
     r"|\bperder(?:a|an)? (?:el )?acceso\b|\blos(?:e|ing) (?:your )?access\b|\bpodria afectar\b"
     r"|\bmay result in\b|\bcould result in\b|\bfailure to\b|\blo (?:antes|mas pronto) posible\b"
     r"|\bas soon as possible\b|\bantes del cierre\b|\bwithin \d+ (?:hours|days)\b"
+    # Fase 12: plazos del mismo día (fraude del CEO) y amenazas veladas. "hoy" y "today" sueltos NO están:
+    # aparecen en el 9 % de los legítimos en español y "today" es igual de común en legítimos que en phishing
+    # (validación y entrenamiento), así que se exige una expresión de plazo.
+    r"|\bantes de (?:finalizar|terminar|que (?:finalice|termine)|el final de|el cierre de) (?:la|el) (?:jornada|dia)\b"
+    r"|\bal (?:final|cierre) (?:de la jornada|del dia)\b|\ba la brevedad\b|\ben las proximas \d+ (?:horas|minutos)\b"
+    r"|\bpara (?:mantener|conservar)(?:\W+\w+){0,3}?\W+(?:habilitad[oa]s?|activ[oa]s?)\b"
+    r"|\bend of (?:the )?(?:business )?day\b|\bby today\b|\bbefore today\b|\basap\b|\bright away\b"
+    r"|\bto (?:keep|maintain)(?:\W+\w+){0,3}?\W+(?:active|enabled)\b"
 )
 
 # Datos que una entidad seria no pide por correo
@@ -247,6 +273,67 @@ _CAMBIO_BANCARIO = (
     r"|\b(?:actualizamos|hemos actualizado|cambiamos|hemos cambiado) (?:nuestra|nuestros|la|los) (?:cuenta|datos) bancari"
     r"|\bnew (?:bank|banking|payment) (?:account|details|information)|\b(?:updated|changed?) (?:our )?bank(?:ing)? (?:account|details|information)"
     r"|\bchange (?:of|in|to) (?:our )?bank(?:ing)? (?:account|details|information)"
+    # Fase 12: la empresa "ha actualizado sus datos bancarios" y pide pagar "a la nueva cuenta"
+    r"|\b(?:ha|han|hemos) (?:actualizado|cambiado) (?:sus|nuestros|los|su|nuestra|la) (?:datos|cuenta|informacion) bancari"
+    r"|\b(?:a|en) la nueva cuenta\b|\bnueva cuenta iban\b|\bto (?:the|our) new (?:bank )?account\b"
+)
+
+# ---- Fase 12: fraude financiero y BEC (Business Email Compromise, "fraude del CEO")
+# Los datasets casi no traen este fraude: "transferencia" aparece en el 1 % de SpaPhish. Por eso el modelo
+# no lo reconoce y se cubre con reglas.
+
+# Pedido de mover dinero. Se exige un PEDIDO (verbo + transferencia/pago) o algo pendiente de pagar: la
+# palabra suelta "transferencia" o "pago" aparece en muchos correos normales ("transferencia de
+# conocimiento", "el pago de la beca ya está disponible").
+_SOLICITUD_FINANCIERA = (
+    r"\b(?:realice|realicen|realizar|haga|hagan|hacer|efectue|efectuar|tramite|tramitar|proceda con|procesar|procese"
+    r"|envie|enviar|deposite|depositar|transfiera|transferir|gire|girar)(?:\W+\w+){0,2}?\W+"
+    r"(?:transferencia|transferencias|pago|pagos|deposito|giro|sinpe)\b"
+    r"|\btransferencias? (?:pendientes?|bancarias? (?:urgentes?|pendientes?))\b|\b(?:pagos?|facturas?) pendientes?\b"
+    r"|\b(?:compre|comprar|adquiera) (?:\w+ )?tarjetas? de regalo\b"
+    r"|\bwire (?:transfer|the (?:funds|money|payment))\b|\b(?:make|process|send|complete) (?:a|the) (?:wire|payment|transfer)\b"
+    r"|\b(?:outstanding|pending|overdue) (?:invoice|payment)s?\b|\bbuy (?:\w+ )?gift cards?\b"
+)
+
+# Evitar que la víctima confirme por otro canal: "estoy en reunión", "no me llame".
+# "por este medio" suelto NO cuenta: es una despedida común ("me avisan por este medio").
+_EVASION = (
+    r"\b(?:estoy|me encuentro|estare) en (?:una )?(?:reunion|junta|conferencia|viaje|vuelo)\b"
+    r"|\bno (?:puedo|podre|voy a poder) (?:atender|contestar|recibir|tomar) (?:llamadas|el telefono|su llamada)\b"
+    r"|\bno (?:me )?(?:llame|llames|llamen)\b|\b(?:responda|respondame|comuniquese) (?:solo|unicamente) por (?:correo|este medio)\b"
+    r"|\b(?:i[\'’ ]?m|i am) (?:in a meeting|traveling|on a flight)\b"
+    r"|\b(?:can[\'’ ]?t|cannot|unable to) (?:take|answer) (?:calls|the phone|your call)\b"
+    r"|\b(?:do not|don[\'’ ]?t) call\b|\b(?:reply|respond|communicate) only (?:by|via) email\b"
+)
+
+# Cargo de autoridad. Solo, no significa nada (casi todo correo institucional lo trae);
+# es un agravante cuando acompaña a un pedido de dinero con presión.
+_AUTORIDAD = (
+    r"\b(?:direccion|gerencia) general\b|\bgerente(?: general| financier[oa])?\b|\bdirector(?:a)?(?: general| ejecutiv[oa]| financier[oa])?\b"
+    r"|\bpresidente\b|\bpresidencia\b|\bjunta directiva\b|\bceo\b|\bcfo\b|\bchief (?:executive|financial) officer\b"
+    r"|\bmanaging director\b"
+)
+
+# Pedir que confirmes tu identidad o tu acceso, aunque no mencione la contraseña ni traiga un enlace
+# (M05: "complete la confirmación de identidad"; C01: "confirmar que la información de acceso... sigue siendo válida").
+# En español se exige un PEDIDO: un imperativo ("verifique su identidad") o una obligación ("necesitamos
+# confirmar", "es necesario validar"). El infinitivo suelto describe ("mecanismos para verificar tu identidad"
+# en unos términos y condiciones legítimos del conjunto de validación) y no cuenta.
+_OBJETO_VERIFICACION = r"(?:identidad|cuenta|informacion de acceso|datos de acceso|acceso)\b"
+_VERIFICACION_IDENTIDAD = (
+    rf"\b(?:verifique|verifica|confirme|confirma|valide|valida|compruebe|acredite|verifiquen|confirmen|validen)"
+    rf"(?:\W+\w+){{0,2}}?\W+{_OBJETO_VERIFICACION}"
+    rf"|\b(?:necesitamos|necesita|necesitas|es necesario|es indispensable|debe|debera|debes|se requiere|requerimos"
+    rf"|le solicitamos|solicitamos|le pedimos)(?:\W+\w+){{0,2}}?\W+(?:verificar|confirmar|validar|comprobar|acreditar)"
+    rf"(?:\W+\w+){{0,3}}?\W+{_OBJETO_VERIFICACION}"
+    r"|\b(?:complete|completa|realice|realiza|haga|finalice|inicie|efectue)(?:\W+\w+){0,3}?\W+(?:verificacion|confirmacion"
+    r"|validacion) (?:de )?(?:su |tu |la )?(?:identidad|cuenta)\b|\bverificacion requerida\b"
+    r"|\b(?:su|tu) (?:cuenta|sesion|acceso) (?:requiere|necesita) (?:una )?verificacion\b"
+    # En inglés solo pedidos dirigidos al lector ("your"): "verification required" o "validate header identity"
+    # aparecen en correos técnicos legítimos de Enron (medido en validación).
+    r"|\b(?:verify|confirm|validate|re-?confirm) your (?:identity|account|access|login)\b"
+    r"|\b(?:complete|finish) the identity (?:confirmation|verification)\b"
+    r"|\byour (?:current )?(?:access )?(?:account|session|access|login) (?:requires?|needs?) (?:verification|to be verified)\b"
 )
 
 # Señal de confianza: el correo dice expresamente que no tienes que hacer nada
@@ -264,6 +351,10 @@ _SECRETISMO = (
     r"|\bkeep (?:this|it) (?:confidential|between us|private)\b|\b(?:mantenga|mantengalo|manten|mantenlo) (?:esto |en )?(?:confidencial|reserva|secreto)\b"
     r"|\bno (?:lo|se lo) (?:comente|comentes|digas|diga)\b|\bdo not (?:tell|mention this to)\b|\bdiscrecion\b|\bbe discreet\b"
     r"|\b(?:cannot|can t|no puedo|no podemos) (?:discuss|talk about|hablar|comentar|discutir)\b"
+    # Fase 12: "mantenga esta solicitud confidencial", "keep this request private"
+    r"|\b(?:mantenga|mantengan|manten|mantener) (?:esta|este|la|el|esa|ese) (?:solicitud|informacion|operacion|transaccion"
+    r"|gestion|tema|asunto|pedido|correo) (?:en )?(?:confidencial|reserva|secreto|privad[oa])\b"
+    r"|\bkeep (?:this|the) (?:request|matter|transaction|email) (?:confidential|private|between us)\b"
 )
 
 
@@ -341,6 +432,42 @@ def _indicadores_texto(texto):
             "before paying, confirm by phone with a contact you already knew, never with the details in the email.",
             ev))
 
+    if (ev := _buscar_pedido(_SOLICITUD_FINANCIERA, t)):
+        resultado.append(_indicador(
+            "solicitud_financiera", "riesgo",
+            f"Pide mover dinero («{ev[0]}»). Antes de pagar o transferir, confírmalo por teléfono o en persona con "
+            "alguien que ya conocías, nunca respondiendo este correo.",
+            f"It asks you to move money (“{ev[0]}”). Before paying or transferring, confirm by phone or in person "
+            "with someone you already knew, never by replying to this email.",
+            ev))
+
+    if (ev := _buscar(_EVASION, t)):
+        resultado.append(_indicador(
+            "evasion_verificacion", "riesgo",
+            f"Evita que lo confirmes por otro medio («{ev[0]}»). Los estafadores se dicen ocupados para que no "
+            "llames a la persona real.",
+            f"It keeps you from confirming another way (“{ev[0]}”). Scammers claim to be busy so you won't call "
+            "the real person.",
+            ev))
+
+    if (ev := _buscar(_AUTORIDAD, t)):
+        resultado.append(_indicador(
+            "autoridad", "riesgo",
+            f"Habla en nombre de un cargo de autoridad («{ev[0]}»). Por sí solo no es sospechoso, pero junto a "
+            "un pedido de dinero urgente es el patrón del fraude del CEO.",
+            f"It speaks on behalf of an authority figure (“{ev[0]}”). On its own that's not suspicious, but with an "
+            "urgent money request it's the CEO-fraud pattern.",
+            ev))
+
+    if (ev := _buscar_sin_negar(_VERIFICACION_IDENTIDAD, t)):
+        resultado.append(_indicador(
+            "verificacion_identidad", "riesgo",
+            f"Te pide verificar tu identidad o tu acceso («{ev[0]}»). Si crees que es real, entra tú a la "
+            "aplicación o página oficial; nunca lo hagas desde el correo.",
+            f"It asks you to verify your identity or access (“{ev[0]}”). If you think it's real, open the official "
+            "app or website yourself; never do it from the email.",
+            ev))
+
     if (ev := _buscar(_SIN_ACCION, t)):
         resultado.append(_indicador(
             "sin_accion", "confianza",
@@ -395,13 +522,55 @@ def _con_evidencia_original(indicador, texto):
     return indicador
 
 
+# Nombre corto de cada señal, para las explicaciones ("Lo que me hizo sospechar: ...")
+NOMBRES_INDICADOR = {
+    "enlaces": {"es": "enlaces", "en": "links"},
+    "enlace_sospechoso": {"es": "un enlace sospechoso", "en": "a suspicious link"},
+    "enlace_enganoso": {"es": "un enlace engañoso", "en": "a deceptive link"},
+    "urgencia": {"es": "urgencia o amenazas", "en": "urgency or threats"},
+    "solicita_datos": {"es": "pedido de datos sensibles", "en": "a request for sensitive data"},
+    "premio_dinero": {"es": "promesa de dinero o premios", "en": "a promise of money or prizes"},
+    "saludo_generico": {"es": "saludo genérico", "en": "a generic greeting"},
+    "adjunto": {"es": "un adjunto", "en": "an attachment"},
+    "secretismo": {"es": "pide confidencialidad", "en": "asks for confidentiality"},
+    "cambio_bancario": {"es": "anuncia un cambio de cuenta bancaria", "en": "announces a change of bank account"},
+    "solicitud_financiera": {"es": "pide mover dinero", "en": "asks you to move money"},
+    "evasion_verificacion": {"es": "evita que lo confirmes por otro medio", "en": "keeps you from confirming another way"},
+    "autoridad": {"es": "invoca un cargo de autoridad", "en": "invokes an authority figure"},
+    "verificacion_identidad": {"es": "pide verificar tu identidad o acceso", "en": "asks you to verify your identity or access"},
+    "canal_oficial": {"es": "remite a un canal oficial", "en": "refers to an official channel"},
+    "sin_accion": {"es": "no te pide hacer nada", "en": "doesn't ask you to do anything"},
+}
+
+# Peso de cada señal. Es INFORMATIVO: ordena la explicación (lo más grave primero) y resume la evidencia.
+# Las decisiones NO suman pesos: usan las combinaciones documentadas en evaluar_riesgo(), que se pueden
+# explicar una por una en la defensa.
+#   3 = el engaño en sí (pide datos, dinero, identidad, cambia la cuenta)   2 = presión o señal de enlace
+#   1 = agravante débil (aparece también en muchos legítimos)              -1 = señal a favor del correo
+PESOS = {
+    "solicita_datos": 3, "solicitud_financiera": 3, "cambio_bancario": 3, "verificacion_identidad": 3,
+    "enlace_enganoso": 3, "enlace_sospechoso": 2, "enlaces": 2, "urgencia": 2, "secretismo": 2,
+    "evasion_verificacion": 2, "premio_dinero": 2, "saludo_generico": 1, "adjunto": 1, "autoridad": 1,
+    "canal_oficial": -1, "sin_accion": -1,
+}
+
+
 def detectar_indicadores(texto):
-    """Devuelve la lista de indicadores encontrados en el texto original del correo."""
+    """Devuelve la lista de indicadores encontrados en el texto original del correo.
+
+    Cada indicador trae: id, nombre {es, en}, tipo, mensaje {es, en}, evidencia (todas las frases que lo
+    activaron, tal como están escritas en el correo), fragmento (la primera de ellas, la que se cita) y peso.
+    """
     if not texto or not str(texto).strip():
         return []
     texto = str(texto)
     indicadores = _indicadores_enlaces(texto) + _indicador_texto_vs_destino(texto) + _indicadores_texto(texto)
-    return [_con_evidencia_original(i, texto) for i in indicadores]
+    indicadores = [_con_evidencia_original(i, texto) for i in indicadores]
+    for i in indicadores:
+        i["nombre"] = NOMBRES_INDICADOR[i["id"]]
+        i["fragmento"] = i["evidencia"][0] if i["evidencia"] else ""
+        i["peso"] = PESOS[i["id"]]
+    return indicadores
 
 
 def ids(indicadores):
@@ -413,57 +582,101 @@ def ids(indicadores):
 # Elegido en VALIDACIÓN (español): 0,90, 0,95 y 0,97 dan exactamente el mismo resultado; 0,99 ya
 # baja más phishing reales a "dudoso". Se toma 0,97, el más protector sin costo en validación.
 CONFIANZA_ALTA = 0.97
-# Señales de riesgo que cuentan para R2 y R3 (el saludo genérico queda fuera: es muy común en avisos reales)
-# El adjunto NO está: en el español de entrenamiento solo el 22 % de los correos que mencionan un
-# adjunto son phishing (la base es 52 %). Se muestra como advertencia, pero no bloquea R2 ni R4.
+# Señales de riesgo que impiden atenuar (R2) o liberar (R4). El saludo genérico y la autoridad quedan
+# fuera: son muy comunes en avisos reales. El adjunto tampoco está: en el español de entrenamiento solo el
+# 22 % de los correos que mencionan un adjunto son phishing (la base es 52 %); se muestra como advertencia.
 SENALES_FUERTES = {"enlaces", "enlace_sospechoso", "enlace_enganoso", "urgencia", "solicita_datos",
-                   "premio_dinero", "secretismo", "cambio_bancario"}
+                   "premio_dinero", "secretismo", "cambio_bancario",
+                   "solicitud_financiera", "evasion_verificacion", "verificacion_identidad"}
 # Para R3: lo que el estafador quiere (datos o silencio) y cómo presiona para conseguirlo
 NUCLEO_ENGANO = {"solicita_datos", "secretismo", "cambio_bancario"}
 SENALES_PRESION = {"urgencia", "premio_dinero", "enlace_sospechoso", "enlace_enganoso"}
+# Para R5: cómo se presiona un pedido de dinero en el fraude del CEO
+PRESION_FINANCIERA = {"urgencia", "secretismo", "evasion_verificacion"}
+
+
+def evaluar_riesgo(prob_modelo, indicadores, veredicto_modelo=None):
+    """Decisión final del sistema híbrido: combina la probabilidad del modelo con las señales de las reglas.
+
+    El modelo reconoce el phishing que se parece a sus datos de entrenamiento (credenciales, enlaces, spam).
+    Las reglas cubren lo que esos datos casi no traen, como el fraude del CEO, y frenan al modelo cuando
+    solo reacciona al vocabulario. Las reglas se revisan en este orden; gana la primera que aplica.
+
+    Escalan a PHISHING aunque el modelo diga otra cosa (Fase 12):
+    R5  Pide mover dinero (solicitud_financiera) con al menos DOS agravantes entre urgencia, confidencialidad
+        (secretismo) y evitar la verificación; un cargo de autoridad cuenta como agravante extra solo si ya
+        hay uno de esos tres. Es el patrón completo del fraude del CEO (caso M03).
+    R7  Pide verificar la identidad o el acceso Y trae un enlace o urgencia: es el phishing de credenciales
+        sin la palabra "contraseña".
+
+    Escalan a DUDOSO (como mínimo) si el modelo decía legítimo:
+    R1  Pide que le ENVÍES datos sensibles por correo.
+    R5  Pide mover dinero con UN agravante.
+    R6  Anuncia un cambio de cuenta bancaria para pagos (M01). Siempre se verifica por teléfono.
+    R7  Pide verificar la identidad o el acceso, sin enlace ni urgencia (M05).
+    R3  Junta el núcleo del engaño (datos, secreto o cambio de cuenta) con presión (urgencia, premio, enlace raro).
+
+    Libera a LEGÍTIMO ("bajo riesgo"), solo si NO hay ninguna señal fuerte de riesgo:
+    R4  Dice expresamente que no hay que hacer nada y el modelo no está muy seguro (menos de CONFIANZA_ALTA).
+    (R8, descartada) Se probó liberar cualquier correo "inofensivo" (sin ninguna señal fuerte ni adjunto)
+        por debajo de un tope de probabilidad. En VALIDACIÓN no hay tope seguro: con 0,90 (el necesario para
+        el caso M06, con 88 %) libera 2 phishing reales en español; en inglés, con 0,60 ya libera 35. Como la
+        Fase 12 exige no aumentar los falsos negativos, no se implementó: esos correos quedan en "dudoso" (R2).
+
+    Atenúa a DUDOSO:
+    R2  El modelo dice phishing con menos de CONFIANZA_ALTA, pero no hay ninguna señal concreta.
+
+    Una regla nunca declara legítimo un correo que tenga una señal fuerte de riesgo.
+    Devuelve (veredicto_final, regla). La regla es None si el veredicto del modelo se mantuvo.
+    """
+    if veredicto_modelo is None:
+        from src.clasificador import veredicto_desde_probabilidad   # import tardío: clasificador importa este módulo
+        veredicto_modelo = veredicto_desde_probabilidad(prob_modelo)
+    encontrados = ids(indicadores)
+    fuertes = encontrados & SENALES_FUERTES
+
+    def escalar(minimo, regla):
+        """Sube el veredicto hasta `minimo` (nunca lo baja) y anota la regla solo si cambió algo."""
+        orden = ["legitimo", "dudoso", "phishing"]
+        if orden.index(veredicto_modelo) >= orden.index(minimo):
+            return veredicto_modelo, None
+        return minimo, regla
+
+    # Escaladas a phishing
+    presiones = encontrados & PRESION_FINANCIERA
+    agravantes = len(presiones) + (1 if presiones and "autoridad" in encontrados else 0)
+    if "solicitud_financiera" in encontrados and agravantes >= 2:
+        return escalar("phishing", "R5")
+    if "verificacion_identidad" in encontrados and encontrados & {"enlaces", "urgencia"}:
+        return escalar("phishing", "R7")
+
+    # Escaladas a dudoso
+    pide_por_correo = any(i["id"] == "solicita_datos" and i.get("por_correo") for i in indicadores)
+    if veredicto_modelo == "legitimo":
+        if pide_por_correo:
+            return "dudoso", "R1"
+        if "solicitud_financiera" in encontrados and agravantes >= 1:
+            return "dudoso", "R5"
+        if "cambio_bancario" in encontrados:
+            return "dudoso", "R6"
+        if "verificacion_identidad" in encontrados:
+            return "dudoso", "R7"
+        if encontrados & NUCLEO_ENGANO and (encontrados - NUCLEO_ENGANO) & SENALES_PRESION:
+            return "dudoso", "R3"
+    elif veredicto_modelo == "dudoso" and pide_por_correo:
+        return "dudoso", "R1"
+
+    # Liberación (solo sin señales fuertes)
+    if veredicto_modelo != "legitimo" and not fuertes:
+        if prob_modelo < CONFIANZA_ALTA and "sin_accion" in encontrados:
+            return "legitimo", "R4"
+
+    # Atenuación
+    if veredicto_modelo == "phishing" and prob_modelo < CONFIANZA_ALTA and not fuertes:
+        return "dudoso", "R2"
+    return veredicto_modelo, None
 
 
 def ajustar_veredicto(veredicto_modelo, prob, indicadores):
-    """Ajuste leve y documentado del veredicto del modelo (opción B ampliada).
-
-    Las reglas llevan el veredicto a "dudoso"; solo R4 puede declarar "legítimo", y únicamente
-    cuando el correo no pide nada y no tiene ninguna señal de riesgo.
-
-    R1, escalar: si el correo pide que le ENVÍES datos sensibles (respondiendo o mandándolos)
-        y el modelo no dijo phishing, pasa a "dudoso". Pedir contraseñas, PIN, tarjeta, cuenta o
-        cédula por respuesta de correo ya es razón suficiente para verificar, aunque el resto del
-        texto suene normal (caso de RR. HH.). La versión amplia ("ingrese su contraseña") se
-        muestra como explicación, pero no activa R1: en el conjunto de prueba movía 26 correos
-        legítimos a "dudoso" sin atrapar ningún phishing.
-    R4, liberar: si el correo dice expresamente que no hay que hacer nada, no tiene ninguna
-        señal de riesgo fuerte y el modelo no está muy seguro (menos de CONFIANZA_ALTA), pasa a "legitimo".
-        Es la única regla que puede declarar legítimo: un correo sin enlaces, sin pedidos de datos
-        y que no pide ninguna acción no tiene cómo robarte nada (caso del aviso administrativo de RR. HH.).
-    R2, atenuar: si el modelo dijo phishing con menos de CONFIANZA_ALTA, pero el correo no tiene NINGUNA
-        señal de riesgo fuerte (enlaces, pedido de datos, urgencia, premios, secretismo ni cambio bancario),
-        pasa a "dudoso". Sin evidencia concreta no se afirma "phishing": el modelo solo reconoce
-        vocabulario parecido al de sus datos de entrenamiento (por ejemplo, "actualizar" aparece
-        5 veces más en el phishing de SpaPhish que en sus legítimos).
-    R3, escalar (la opción B del plan, generalizada): si el modelo dijo legítimo pero el correo
-        combina el núcleo del engaño (pide datos, pide secreto o cambia la cuenta bancaria) con una
-        señal de presión (urgencia, premio o enlace sospechoso), pasa a "dudoso". Cubre el phishing bien
-        redactado que el modelo no reconoce porque no se parece a los correos de entrenamiento
-        (fraude del CEO, ofertas laborales falsas). Una primera versión que aceptaba cualquier
-        par de señales mandaba a "dudoso" a 1 de cada 4 legítimos en español; por eso se exige
-        esta combinación concreta.
-
-    Devuelve (veredicto_final, motivo). El motivo es None si no hubo ajuste.
-    """
-    encontrados = ids(indicadores)
-    fuertes = encontrados & SENALES_FUERTES
-    pide_por_correo = any(i["id"] == "solicita_datos" and i.get("por_correo") for i in indicadores)
-    if veredicto_modelo != "phishing" and pide_por_correo:
-        return "dudoso", "R1"
-    if prob < CONFIANZA_ALTA and not fuertes and "sin_accion" in encontrados and veredicto_modelo != "legitimo":
-        return "legitimo", "R4"
-    if veredicto_modelo == "phishing" and prob < CONFIANZA_ALTA and not fuertes:
-        return "dudoso", "R2"
-    if (veredicto_modelo == "legitimo" and encontrados & NUCLEO_ENGANO
-            and (encontrados - NUCLEO_ENGANO) & SENALES_PRESION):
-        return "dudoso", "R3"
-    return veredicto_modelo, None
+    """Compatibilidad con el código anterior a la Fase 12: delega en evaluar_riesgo()."""
+    return evaluar_riesgo(prob, indicadores, veredicto_modelo)

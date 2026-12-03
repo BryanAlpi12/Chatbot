@@ -203,3 +203,16 @@ def test_regresion_pruebas2(rng):
 ])
 def test_correos_cortos_sin_encabezados_se_analizan(texto, rng):
     assert responder(texto, Estado(), rng).intencion == "correo_pegado"
+
+
+def test_todos_los_casos_de_la_bateria_pasan_por_el_chat(rng):
+    """Cada regla que puede aplicar evaluar_riesgo() tiene su explicación, y ningún caso rompe el chat."""
+    from src.conversacion import MOTIVO_AJUSTE
+    from src.evaluar_bateria import cargar_bateria, texto_del_caso
+    assert {"R1", "R2", "R3", "R4", "R5", "R6", "R7"} <= set(MOTIVO_AJUSTE)
+    for _, caso in cargar_bateria().iterrows():
+        # Flujo normal: el usuario ya dijo que quiere revisar un correo. Pegados sin contexto, los correos muy
+        # cortos (nb08, 18 palabras) se confunden con un saludo: pendiente para la Fase 12.5.
+        r = responder(texto_del_caso(caso), Estado(esperando_correo=True), rng)
+        assert r.analisis is not None, caso["id"]
+        assert responder("¿por qué?", Estado(ultimo_analisis=r.analisis, idioma=caso["idioma"]), rng).texto

@@ -1,0 +1,9 @@
+conjunto,idioma,etapa,falsos_negativos,falsos_positivos,legitimos_dudosos,phishing_dudosos,phishing_detectados
+val,es,antes,5,5,5,2,102
+val,es,despues,5,5,5,2,102
+val,en,antes,38,7,89,928,5461
+val,en,despues,38,7,89,923,5466
+test,es,antes,3,2,6,11,95
+test,es,despues,3,2,6,11,95
+test,en,antes,41,7,112,931,5455
+test,en,despues,41,8,113,918,5468
