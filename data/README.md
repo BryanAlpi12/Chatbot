@@ -44,6 +44,7 @@ Son pequeños y los usan los tests:
 | `casos_prueba.csv` | 26 casos propios: los 12 correos costarricenses del notebook 02 y los 14 de `Correos.md` |
 | `casos_pruebas2.csv` | 34 correos modernos y bien redactados (prueba de regresión) |
 | `casos_pruebas3.csv` | 6 casos de facturas, proveedores y comunicados internos (T01-T06) |
+| `bateria_cr/` | Batería local de la Fase 12 (28 casos) y plantilla de 40 casos para el equipo. Ver [bateria_cr/README.md](bateria_cr/README.md) |
 
 Estos casos se usan **solo para evaluar**, nunca para entrenar.
 

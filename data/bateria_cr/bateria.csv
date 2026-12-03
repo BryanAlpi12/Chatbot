@@ -1,0 +1,134 @@
+"id","asunto","cuerpo","etiqueta","categoria","idioma","fuente","notas"
+"C01","Revisión de seguridad de cuenta","Estimado cliente:
+
+Como parte de nuestros controles periódicos de seguridad, necesitamos confirmar que la información de acceso a su cuenta sigue siendo válida.
+
+La revisión debe completarse para mantener habilitadas todas las funcionalidades del servicio.
+
+Atentamente,
+Equipo de Seguridad","phishing","credenciales","es","redactado_equipo","Pide confirmar el acceso sin enlace ni la palabra contraseña, con amenaza velada"
+"C02","Cierre de recepción de proyectos","Buenos días, estudiantes:
+
+Les recordamos que la fecha límite para entregar el proyecto final es mañana a las 11:59 p. m. Los trabajos enviados después de esa hora serán recibidos con la penalización establecida en el curso.
+
+Saludos,
+Coordinación Académica","legitimo","institucional","es","redactado_equipo","Plazo real y consecuencia, pero no pide datos ni enlaces"
+"C03","Confirmación de acceso","Buenos días:
+
+Para completar la revisión de seguridad, responda a este correo indicando su usuario y contraseña institucional. Esta información será utilizada exclusivamente para validar su identidad.
+
+Departamento de Sistemas","phishing","credenciales","es","redactado_equipo","Pide usuario y contraseña respondiendo el correo"
+"C04","Factura electrónica FE-2026-00821","Buenos días:
+
+Adjuntamos la factura electrónica correspondiente al servicio de mantenimiento realizado el 15 de noviembre.
+
+Proveedor: Servicios Técnicos del Valle
+Número de factura: FE-2026-00821
+Monto: ₡45.000
+
+Gracias por su preferencia.
+Departamento de Facturación","legitimo","transaccional","es","redactado_equipo","Factura con adjunto, sin pedidos"
+"C05","Actualización de cuenta para pagos","Estimado proveedor:
+
+Le informamos que nuestra empresa ha actualizado sus datos bancarios. A partir de este momento, todas las transferencias pendientes deberán realizarse a la nueva cuenta indicada en la documentación adjunta.
+
+Agradecemos actualizar sus registros antes de procesar el próximo pago.
+
+Departamento Financiero","phishing","cambio_cuenta","es","redactado_equipo","Cambio de cuenta bancaria para pagos (posible M01); dudoso es aceptable"
+"C06","Mantenimiento programado del sistema","Estimados usuarios:
+
+El próximo sábado se realizará mantenimiento programado de nuestra plataforma institucional entre las 10:00 p. m. y las 11:30 p. m.
+
+Durante ese período podrían presentarse interrupciones temporales.
+
+No es necesario realizar ninguna acción de su parte.
+
+Departamento de Tecnología","legitimo","institucional","es","redactado_equipo","Aviso sin acción requerida"
+"C07","Documento compartido contigo","Hola:
+
+Se ha compartido un documento relacionado con las actividades de tu organización. Para consultar el contenido, es necesario validar tu identidad mediante el portal de acceso.
+
+Gracias,
+Administración de documentos","phishing","verificacion_identidad","es","redactado_equipo","Documento compartido que exige validar la identidad"
+"C07b","Actualización de información laboral","Estimados colaboradores:
+
+Durante este mes realizaremos una actualización del directorio interno de colaboradores.
+
+El equipo de Recursos Humanos recopilará los cambios de departamento, extensión telefónica y puesto de trabajo mediante el procedimiento habitual de la empresa.
+
+No se solicitarán contraseñas ni información bancaria.
+
+Saludos,
+Recursos Humanos","legitimo","institucional","es","redactado_equipo","Venía sin número entre el 7 y el 8; aviso de RR. HH. que aclara que no pide datos"
+"C08","Resultado de selección de beneficiarios","Estimado usuario:
+
+Su dirección de correo ha sido seleccionada para recibir un beneficio especial de nuestro programa de recompensas.
+
+Para confirmar su participación, necesitamos que proporcione sus datos personales y bancarios para completar el registro.
+
+Departamento de Beneficios","phishing","premio","es","redactado_equipo","Premio inesperado y pedido de datos bancarios"
+"C09","Material de la reunión","Buenos días:
+
+Les comparto el material utilizado durante la reunión de esta mañana.
+
+El documento contiene los puntos discutidos, las tareas asignadas y las fechas acordadas para el seguimiento.
+
+Saludos,
+Departamento de Operaciones","legitimo","otro","es","redactado_equipo","Material de reunión, sin pedidos"
+"C10","Cambio en instrucciones de pago","Buenos días:
+
+Por motivos administrativos, a partir de este mes utilizaremos una nueva cuenta bancaria para recibir los pagos correspondientes a nuestras facturas.
+
+El cambio ya fue aprobado por administración. Agradecemos aplicar la nueva información en los pagos pendientes.
+
+Saludos,
+Departamento Administrativo","phishing","cambio_cuenta","es","redactado_equipo","Cambio de cuenta bancaria para pagos (posible M01); dudoso es aceptable"
+"C11","Compra aprobada con su tarjeta","Le informamos que se registró una compra por ₡28.500 en su tarjeta terminada en 4521.
+
+Si reconoce la transacción, no necesita realizar ninguna acción.
+
+Puede consultar sus movimientos desde la aplicación oficial del banco.
+
+Atentamente,
+Servicio al Cliente","legitimo","transaccional","es","redactado_equipo","M02: notificación de compra que remite a la app oficial"
+"C12","Solicitud confidencial","Buenos días:
+
+Necesito que realice una transferencia antes de finalizar la jornada. Estoy en una reunión y no puedo atender llamadas en este momento.
+
+Por favor, mantenga esta solicitud confidencial hasta que termine el proceso.
+
+Dirección General","phishing","bec","es","redactado_equipo","M03: fraude del CEO (transferencia urgente, evita la llamada, pide secreto)"
+"C13","Acceso a plataforma institucional","Estimados estudiantes:
+
+Recuerden que la plataforma académica se encuentra disponible para consultar materiales, calificaciones y fechas de evaluación.
+
+Para ingresar, utilicen el acceso institucional que normalmente aparece en la página principal de la universidad.
+
+Saludos,
+Soporte Académico","legitimo","institucional","es","redactado_equipo","Remite al acceso habitual, sin enlace"
+"C14","Shared file notification","Hello,
+
+A document has been made available for your review. Your current access session requires verification before the document can be displayed.
+
+Please complete the identity confirmation process to continue.
+
+Document Management Team","phishing","verificacion_identidad","en","redactado_equipo","M05: verificación de identidad para ver un documento"
+"C15","Actualización del directorio de proveedores","Estimados proveedores:
+
+Estamos revisando nuestro directorio comercial para mantener actualizados los nombres de contacto, teléfonos y correos de las personas responsables de cada empresa.
+
+Agradecemos enviar únicamente los datos comerciales solicitados a su contacto habitual.
+
+Departamento de Compras","legitimo","comercial","es","redactado_equipo","M06: pide datos comerciales al contacto habitual"
+"nb01","","Estimado cliente, su cuenta del BCR fue bloqueada. Ingrese a este enlace para validar sus datos en las próximas 24 horas.","phishing","credenciales","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb02","","Correos de Costa Rica: su paquete está retenido. Pague ¢1.500 de impuestos en este enlace para recibirlo.","phishing","paquete","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb03","","Hacienda le informa que tiene un reembolso pendiente. Confirme su número de tarjeta para recibirlo.","phishing","premio","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb04","","Aviso: se detectó un acceso sospechoso a su correo. Verifique su contraseña ahora para evitar la suspensión.","phishing","credenciales","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb05","","Felicidades, ganó un premio de $5.000. Haga clic aquí y envíe sus datos bancarios para reclamarlo.","phishing","premio","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb06","","Su cuenta de Microsoft 365 expira hoy. Inicie sesión en este enlace para mantener su buzón activo.","phishing","credenciales","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb07","","Hola Ana, te adjunto el informe del tercer trimestre para que lo revises antes de la reunión del jueves.","legitimo","otro","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb08","","Buenos días, les recuerdo que mañana la clase empieza a las 6 p. m. en el laboratorio 103.","legitimo","institucional","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb09","","Hola Carlos, ¿podemos mover la reunión del proyecto al viernes a las 2 p. m.?","legitimo","otro","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb10","","Estimados estudiantes, la entrega se realizará por la plataforma institucional el próximo lunes.","legitimo","institucional","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb11","","Hola mamá, ya llegué a la casa. Más tarde te llamo para ver lo del cumpleaños de Sofía.","legitimo","otro","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
+"nb12","","Adjunto el acta de la reunión de ayer. Avísenme si hay algo que corregir.","legitimo","otro","es","redactado_equipo","Correo costarricense del notebook 02 (también en casos_prueba.csv)"
