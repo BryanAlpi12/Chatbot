@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from src.clasificador import cargar_modelo, version_modelo
-from src.conversacion import Estado, lineas_indicadores, lineas_palabras, porcentaje, responder
+from src.conversacion import Estado, lineas_indicadores, lineas_palabras, responder
 from src.monitoreo import (ACERTO, SE_EQUIVOCO, cargar_registro, consultas_por_dia, nuevo_id_sesion,
                            registrar_consulta, registrar_retroalimentacion, resumen)
 
@@ -64,9 +64,9 @@ def mostrar_respuesta(mensaje):
         st.markdown(respuesta.texto)
         return
     es = idioma == "es"
+    # Capa 2 (evaluación final, sin número) arriba; capa 1 (modelo de lenguaje, con su porcentaje) en la barra
     st.markdown(respuesta.encabezado)
-    prob = respuesta.analisis["probabilidad_phishing"]
-    st.progress(prob, text=f"{'Probabilidad de phishing' if es else 'Phishing probability'}: {porcentaje(prob)}")
+    st.progress(respuesta.analisis["probabilidad_phishing"], text=respuesta.capa_modelo)
     with st.expander("🔎 Señales que encontré" if es else "🔎 Signals I found"):
         st.markdown("\n".join(f"- {l}" for l in lineas_indicadores(respuesta.analisis, idioma)))
     with st.expander("⚖️ Palabras que más pesaron" if es else "⚖️ Words that weighed most"):

@@ -38,10 +38,11 @@ class Respuesta:
     intencion: str
     texto: str                     # respuesta completa en markdown
     analisis: dict | None = None   # presente si se analizó un correo
-    encabezado: str = ""           # para la UI: veredicto (va antes de la barra de probabilidad)
+    encabezado: str = ""           # para la UI: evaluación final, SIN número (va antes de la barra del modelo)
     cierre: str = ""               # para la UI: recomendación y oferta (va al final)
     introduccion: str | None = None  # frase del usuario separada del correo (mensaje mixto)
     correo: str | None = None        # texto exacto que se analizó (solo en memoria: el registro guarda su huella)
+    capa_modelo: str = ""            # para la UI: lo que dijo el modelo de lenguaje, con su porcentaje
 
 
 # ------------------------------------------------------------------ utilidades de texto
@@ -73,6 +74,28 @@ _RE_SALUDO_CON_NOMBRE = re.compile(
     r"(?i:hola|buenos d[ií]as|buenas tardes|buen d[ií]a|hi|hello|dear|good morning)\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+\s*[,:]")
 
 
+# Mensaje dirigido a otra persona: empieza con un saludo y coma ("Buenos días, les recuerdo...", "Hola mamá,")
+# o usa verbos típicos de quien escribe un correo ("adjunto el acta", "les comparto", "les informamos").
+_RE_SALUDO_COMA = re.compile(
+    r"^(?:hola|buenos dias|buenas tardes|buenas noches|buen dia|buenas|saludos|hi|hello|hey|good morning)"
+    r"(?:\s+\w+)?\s*[,:]", re.IGNORECASE)
+_RE_VERBOS_DE_CORREO = re.compile(
+    r"\b(?:les|te|le) (?:recuerdo|recordamos|comparto|compartimos|informo|informamos|escribo|envio|enviamos|adjunto)\b"
+    r"|^\s*(?:adjunto|adjuntamos|les comparto|te comparto)\b|\bavisenme\b"
+    r"|\b(?:please find|i m sharing|just a reminder|this is a reminder|attached (?:is|are))\b",
+    re.IGNORECASE | re.MULTILINE)
+# Si le habla al bot (pide ayuda, cuenta lo que le pasó) no es un correo pegado, aunque empiece con "Hola,"
+_INTENCIONES_HACIA_EL_BOT = {"ya_hice_clic", "reportar", "por_que", "que_hago", "otro_correo", "quiere_analizar", "ayuda"}
+
+
+def _es_mensaje_dirigido(texto):
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFKD", texto) if not unicodedata.combining(c))
+    if "?" in texto or not (_RE_SALUDO_COMA.match(sin_tildes.strip()) or _RE_VERBOS_DE_CORREO.search(sin_tildes)):
+        return False
+    normal = normalizar(texto)
+    return not _contiene(_RE_INTRO, normal) and detectar_intencion(normal, Estado()) not in _INTENCIONES_HACIA_EL_BOT
+
+
 def _tiene_senales_correo(texto):
     sin_tildes = unicodedata.normalize("NFKD", texto)
     sin_tildes = "".join(c for c in sin_tildes if not unicodedata.combining(c))
@@ -83,7 +106,8 @@ def _tiene_senales_correo(texto):
     carta = _RE_SALUDO_CON_NOMBRE.match(texto.strip()) is not None
     # Trae señales de riesgo (premio, pedido de datos, urgencia...): nadie le escribe así a un chatbot
     riesgo = bool({i["id"] for i in detectar_indicadores(texto)} & SENALES_FUERTES)
-    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto) or estructura or carta or riesgo)
+    return bool(_RE_SENALES_CORREO.search(sin_tildes) or extraer_urls(texto) or estructura or carta or riesgo
+                or _es_mensaje_dirigido(texto))
 
 
 def parece_correo(texto, esperando=False):
@@ -394,9 +418,9 @@ QUE_HAGO = {
               "4. If it turns out to be fake, mark it as phishing.",
     },
     "legitimo": {
-        "es": "Parece legítimo, así que puedes atenderlo con normalidad. Aun así, mantén buenas prácticas: si en algún "
+        "es": "Puedes atenderlo con normalidad. Aun así, mantén buenas prácticas: si en algún "
               "momento te pide pagos, contraseñas o datos personales, confírmalo por otro canal antes.",
-        "en": "It looks legitimate, so you can handle it normally. Still, keep good habits: if at any point it asks "
+        "en": "You can handle it normally. Still, keep good habits: if at any point it asks "
               "for payments, passwords or personal data, confirm through another channel first.",
     },
     "general": {
@@ -427,17 +451,53 @@ def porcentaje(p):
     return f"{p:.0%}".replace("%", " %")
 
 
+def _parecido(p, idioma):
+    """"en un 77 %", "en más del 99 %", "en menos del 1 %"."""
+    texto = porcentaje(p)
+    if idioma == "es":
+        if texto.startswith(">"):
+            return f"en más del {texto[1:]}"
+        return f"en menos del {texto[1:]}" if texto.startswith("<") else f"en un {texto}"
+    return f"({texto})"
+
+
 def titulo_veredicto(analisis, idioma):
-    v, p = analisis["veredicto"], analisis["probabilidad_phishing"]
+    """Evaluación FINAL (modelo + reglas), sin número: el porcentaje es del modelo y va en capa_modelo().
+
+    "Bajo riesgo" cuando lo decidió una regla (R4) y no el modelo: las reglas no saben si un correo es
+    legítimo, solo que no tiene cómo hacerte daño.
+    """
+    v, ajuste = analisis["veredicto"], analisis["ajuste"]
     if v == "phishing":
-        fuerza = {"es": "Muy probablemente es phishing", "en": "This is very likely phishing"} if p >= 0.9 else \
-                 {"es": "Probablemente es phishing", "en": "This is probably phishing"}
-        return f"🚨 **{fuerza[idioma]} ({porcentaje(p)}).**"
+        return "🚨 **Phishing: no lo atiendas.**" if idioma == "es" else "🚨 **Phishing: don't act on it.**"
     if v == "dudoso":
-        t = {"es": "No estoy seguro: trátalo con cuidado", "en": "I'm not sure: handle it with care"}
-        return f"⚠️ **{t[idioma]}** ({'probabilidad de phishing' if idioma == 'es' else 'phishing probability'}: {porcentaje(p)})."
-    t = {"es": "Parece legítimo", "en": "This looks legitimate"}
-    return f"✅ **{t[idioma]}** ({'probabilidad de phishing' if idioma == 'es' else 'phishing probability'}: {porcentaje(p)})."
+        return ("⚠️ **Dudoso: trátalo con cuidado.**" if idioma == "es" else "⚠️ **Doubtful: handle it with care.**")
+    if ajuste:
+        return "✅ **Bajo riesgo.**" if idioma == "es" else "✅ **Low risk.**"
+    return "✅ **Parece legítimo.**" if idioma == "es" else "✅ **Looks legitimate.**"
+
+
+def capa_modelo(analisis, idioma):
+    """La primera capa por separado: qué tanto se parece el texto a phishing según el modelo de lenguaje."""
+    p = analisis["probabilidad_phishing"]
+    if idioma == "es":
+        return f"Modelo de lenguaje: el texto se parece a phishing {_parecido(p, 'es')}."
+    return f"Language model: the text resembles phishing {_parecido(p, 'en')}."
+
+
+def relacion_con_modelo(analisis, idioma):
+    """Una frase: por qué la evaluación final coincide con el modelo o en qué difiere."""
+    es = idioma == "es"
+    if analisis["ajuste"]:
+        return (("**La evaluación final difiere del modelo.** " if es else "**The final assessment differs from "
+                 "the model.** ") + MOTIVO_AJUSTE[analisis["ajuste"]][idioma])
+    if analisis["veredicto"] == "dudoso":
+        return ("La evaluación final coincide con el modelo: su resultado quedó en la zona de duda (entre 40 % y "
+                "60 %), donde se equivoca mucho más." if es else
+                "The final assessment matches the model: its result fell in the doubt zone (40% to 60%), where it "
+                "makes far more mistakes.")
+    return ("La evaluación final coincide con el modelo, y las señales que encontré no lo contradicen." if es else
+            "The final assessment matches the model, and the signals I found don't contradict it.")
 
 
 def _lista_natural(elementos, idioma):
@@ -539,35 +599,39 @@ def _respuesta_analisis(analisis, idioma, introduccion=None, correo=None):
         aviso = ("Separé tu mensaje del correo y analicé solo el correo." if idioma == "es"
                  else "I separated your message from the email and analyzed only the email.")
         encabezado = f"_{aviso}_\n\n{encabezado}"
-    partes_cierre = [resumen_senales(analisis, idioma)]
-    if analisis["ajuste"]:
-        partes_cierre.append(MOTIVO_AJUSTE[analisis["ajuste"]][idioma])
-    partes_cierre += [RECOMENDACION[v][idioma], OFERTA[v][idioma]]
+    modelo = capa_modelo(analisis, idioma)
+    partes_cierre = [resumen_senales(analisis, idioma), relacion_con_modelo(analisis, idioma),
+                     RECOMENDACION[v][idioma], OFERTA[v][idioma]]
     cierre = "\n\n".join(partes_cierre)
     return Respuesta("correo_pegado" if not introduccion else "mensaje_mixto",
-                     f"{encabezado}\n\n{cierre}", analisis, encabezado, cierre, introduccion, correo)
+                     f"{encabezado}\n\n_{modelo}_\n\n{cierre}", analisis, encabezado, cierre, introduccion, correo,
+                     capa_modelo=modelo)
 
 
 def explicacion_detallada(analisis, idioma):
+    """Respuesta a "¿por qué?": primero la capa del modelo, luego la de reglas, y cómo se combinaron."""
     p = analisis["probabilidad_phishing"]
     es = idioma == "es"
-    partes = [("Te explico cómo llegué a esa conclusión:" if es else "Here's how I reached that conclusion:")]
+    partes = [("Te explico cómo llegué a esa conclusión. Uso **dos capas**: un modelo de lenguaje y reglas que "
+               "buscan señales concretas." if es else
+               "Here's how I reached that conclusion. I use **two layers**: a language model and rules that look "
+               "for concrete signals.")]
     partes.append(
-        (f"**1. El modelo.** Es una regresión logística entrenada con más de 58.000 correos en inglés y español. "
-         f"Le asignó a este correo una probabilidad de phishing de **{porcentaje(p)}**. Entre 40 % y 60 % lo considero "
-         f"dudoso, porque ahí el modelo se equivoca mucho más.")
+        (f"**1. Modelo de lenguaje.** Es una regresión logística entrenada con más de 58.000 correos en inglés y "
+         f"español. Según el vocabulario, este texto se parece a phishing {_parecido(p, 'es')}. Entre 40 % y 60 % lo "
+         f"considero dudoso, porque ahí el modelo se equivoca mucho más.")
         if es else
-        (f"**1. The model.** A logistic regression trained on over 58,000 emails in English and Spanish gave "
-         f"this email a **{porcentaje(p)}** phishing probability. Between 40% and 60% I treat it as doubtful, because "
-         f"that's where the model makes far more mistakes."))
-    partes.append(("**2. Las palabras que más pesaron** (cada palabra suma o resta según lo que aprendió el modelo):"
-                   if es else "**2. The words that weighed most** (each one pushes up or down based on what the model learned):")
+        (f"**1. Language model.** A logistic regression trained on over 58,000 emails in English and Spanish. "
+         f"Based on the wording, this text resembles phishing {_parecido(p, 'en')}. Between 40% and 60% I treat it "
+         f"as doubtful, because that's where the model makes far more mistakes."))
+    partes.append(("Las palabras que más pesaron (cada una suma o resta según lo que aprendió el modelo):"
+                   if es else "The words that weighed most (each one pushes up or down based on what the model learned):")
                   + "\n" + "\n".join(f"- {l}" for l in lineas_palabras(analisis, idioma)))
-    partes.append(("**3. Señales concretas que encontré:**" if es else "**3. Concrete signals I found:**")
+    partes.append(("**2. Reglas: señales concretas.**" if es else "**2. Rules: concrete signals.**")
                   + "\n" + "\n".join(f"- {l}" for l in lineas_indicadores(analisis, idioma)))
-    if analisis["ajuste"]:
-        partes.append(("**4. Ajuste por reglas.** " if es else "**4. Rule-based adjustment.** ")
-                      + MOTIVO_AJUSTE[analisis["ajuste"]][idioma])
+    partes.append(("**3. Evaluación final:** " if es else "**3. Final assessment:** ")
+                  + titulo_veredicto(analisis, idioma).split(" ", 1)[1].replace("**", "") + " "
+                  + relacion_con_modelo(analisis, idioma))
     partes.append("_Recuerda que puedo equivocarme: solo veo el texto, no el remitente real ni a dónde llevan los "
                   "enlaces._" if es else "_Keep in mind I can be wrong: I only see the text, not the real sender "
                   "or where links lead._")

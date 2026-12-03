@@ -45,7 +45,8 @@ def test_casos_1_a_5_conversacion_completa(rng):
     # 4. "¿por qué?" -> explica el análisis anterior
     r = responder("¿por qué?", estado, rng)
     assert r.intencion == "por_que"
-    assert "probabilidad" in r.texto and "Señales concretas" in r.texto
+    # Fase 12.5: explica las dos capas y cómo se combinaron
+    assert "Modelo de lenguaje" in r.texto and "señales concretas" in r.texto and "Evaluación final" in r.texto
 
     # 5. "ya le di clic 😟" -> pasos de respuesta a incidentes
     r = responder("ya le di clic 😟", estado, rng)
@@ -211,8 +212,53 @@ def test_todos_los_casos_de_la_bateria_pasan_por_el_chat(rng):
     from src.evaluar_bateria import cargar_bateria, texto_del_caso
     assert {"R1", "R2", "R3", "R4", "R5", "R6", "R7"} <= set(MOTIVO_AJUSTE)
     for _, caso in cargar_bateria().iterrows():
-        # Flujo normal: el usuario ya dijo que quiere revisar un correo. Pegados sin contexto, los correos muy
-        # cortos (nb08, 18 palabras) se confunden con un saludo: pendiente para la Fase 12.5.
-        r = responder(texto_del_caso(caso), Estado(esperando_correo=True), rng)
+        # Pegado sin contexto, como lo haría alguien que abre la app (Fase 12.5: nb08, nb11 y nb12 antes fallaban)
+        r = responder(texto_del_caso(caso), Estado(), rng)
         assert r.analisis is not None, caso["id"]
         assert responder("¿por qué?", Estado(ultimo_analisis=r.analisis, idioma=caso["idioma"]), rng).texto
+
+
+# ---------------------------------------------------------------- Fase 12.5: presentación sin contradicciones
+
+import re as _re   # noqa: E402
+
+from src.conversacion import capa_modelo, titulo_veredicto   # noqa: E402
+
+
+def test_el_titulo_no_lleva_numero_y_la_capa_del_modelo_si(rng):
+    from src.evaluar_bateria import cargar_bateria, texto_del_caso
+    for _, caso in cargar_bateria().iterrows():
+        r = responder(texto_del_caso(caso), Estado(), rng)
+        assert not _re.search(r"\d", r.encabezado), (caso["id"], r.encabezado)   # el veredicto final, sin número
+        assert "%" in r.capa_modelo and r.capa_modelo in r.texto
+
+
+def test_bajo_riesgo_cuando_decide_una_regla():
+    base = {"probabilidad_phishing": 0.77, "indicadores": []}
+    assert "Bajo riesgo" in titulo_veredicto({**base, "veredicto": "legitimo", "ajuste": "R4"}, "es")
+    assert "Parece legítimo" in titulo_veredicto({**base, "veredicto": "legitimo", "ajuste": None}, "es")
+    assert "Low risk" in titulo_veredicto({**base, "veredicto": "legitimo", "ajuste": "R4"}, "en")
+
+
+def test_capa_del_modelo_extremos():
+    assert capa_modelo({"probabilidad_phishing": 0.999}, "es").endswith("en más del 99 %.")
+    assert capa_modelo({"probabilidad_phishing": 0.001}, "es").endswith("en menos del 1 %.")
+
+
+def test_si_las_reglas_cambian_el_veredicto_lo_dice(rng):
+    from src.evaluar_bateria import cargar_bateria, texto_del_caso
+    m03 = cargar_bateria().set_index("id").loc["C12"]
+    r = responder(texto_del_caso(m03), Estado(), rng)
+    assert r.analisis["veredicto"] == "phishing" and r.analisis["veredicto_modelo"] == "legitimo"
+    assert "difiere del modelo" in r.texto
+
+
+@pytest.mark.parametrize("mensaje, intencion", [
+    ("Buenas, ya le di clic al enlace y puse mi contraseña en la página", "ya_hice_clic"),
+    ("Hola, me llegó un correo raro del banco y no sé si es real", "quiere_analizar"),
+    ("Hola, necesito ayuda con un correo que me pide mi clave del banco", "ayuda"),
+    ("Hola equipo, les comparto el directorio actualizado de proveedores para el trimestre. Saludos.", "correo_pegado"),
+    ("Adjunto el acta de la reunión de ayer. Avísenme si hay algo que corregir.", "correo_pegado"),
+])
+def test_correos_cortos_sin_contexto_y_mensajes_al_bot(mensaje, intencion, rng):
+    assert responder(mensaje, Estado(), rng).intencion == intencion
