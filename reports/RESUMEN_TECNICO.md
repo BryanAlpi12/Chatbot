@@ -16,8 +16,14 @@ El veredicto sale de dos piezas que trabajan juntas:
 1. **Un modelo de aprendizaje automático** (TF-IDF + regresión logística) calcula la probabilidad de phishing a partir
    de las palabras del correo.
 2. **Indicadores explicables** (reglas escritas a mano) buscan señales concretas: enlaces sospechosos, urgencia,
-   pedidos de contraseñas o datos bancarios, premios, cambios de cuenta para pagos. Con esas señales el sistema explica
-   el resultado y, en cuatro situaciones definidas (reglas R1 a R4), corrige el veredicto del modelo.
+   pedidos de contraseñas o datos bancarios, premios, cambios de cuenta para pagos, pedidos de transferencias. Con esas
+   señales el sistema explica el resultado y, en situaciones definidas (reglas R1 a R7), corrige el veredicto del
+   modelo. La sección 9 explica por qué hace falta esta segunda pieza.
+
+La respuesta muestra las dos piezas por separado. Primero va la evaluación final, sin número ("Phishing: no lo
+atiendas", "Dudoso", "Bajo riesgo" o "Parece legítimo"). Debajo aparece lo que opinó el modelo de lenguaje ("el texto
+se parece a phishing en un 28 %"), y si la evaluación final no coincide, el bot dice que difiere y qué regla lo
+decidió. Así un veredicto nunca contradice el número que lo acompaña.
 
 La conversación también funciona por reglas: el bot reconoce intenciones ("¿por qué?", "ya le di clic", "¿cómo lo
 reporto?") y recuerda el último análisis. No hay un modelo de lenguaje generativo.
@@ -66,7 +72,7 @@ entrenar.
 | `max_features` | 150.000 | Con 10.000 términos los falsos positivos en español se duplican (14 contra 7 en validación) (`reports/comparacion_tfidf_validacion.csv`) |
 | `min_df` | 3 | Descarta términos que aparecen en menos de 3 correos: suelen ser ruido o nombres propios |
 | `sublinear_tf` | `True` | Repetir una palabra 20 veces no la hace 20 veces más importante |
-| Clasificador | Regresión logística, `max_iter=1000` | Ver la sección 9 |
+| Clasificador | Regresión logística, `max_iter=1000` | Ver la sección 10 |
 | `C` | 10 | Elegido en validación entre 0,1, 1 y 10 |
 | Peso del español (`sample_weight`) | 10 | Elegido en validación entre 1, 5, 10 y 20 |
 | Umbral | 0,5 y zona de duda entre 0,40 y 0,60 | Ver la sección 5 |
@@ -157,20 +163,56 @@ Así el usuario sabe cuándo el modelo no está seguro, que es más útil que fo
 La calibración (Brier de 0,026 en español) indica que una probabilidad de 90 % significa más o menos eso, por lo que
 el porcentaje que se muestra al usuario es razonable (figura `calibracion_v2.png`).
 
+**Recalibrar el español se probó y no se adoptó** (Fase 12.6, notebook 05, `reports/calibracion_es_comparacion.csv`,
+figura `calibracion_es_metodos.png`). Se usó `CalibratedClassifierCV` con el modelo congelado, sin reentrenar, y se
+midió con validación cruzada dentro de la validación para no calificar con los mismos correos que se usaron para
+calibrar.
+
+| | v2 (actual) | Sigmoide | Isotónica |
+|---|---|---|---|
+| Brier en validación | 0,0397 | 0,0374 | 0,0406 |
+| Brier en prueba | **0,0264** | 0,0297 | 0,0315 |
+| F1 español en prueba | **0,968** | 0,963 | 0,947 |
+| Falsos negativos en la batería | 0 | 0 | 0 |
+
+La isotónica empeora la validación. La sigmoide mejora un poco la validación, pero el intervalo de confianza al 95 %
+de esa mejora (bootstrap pareado) es [−0,008; +0,003] e incluye el cero: con 209 correos no se distingue del azar.
+Además empeora en prueba, no cambia ningún caso de la batería y corre toda la escala (el 50 % pasaría a 39 % y el
+97 % a 92 %), lo que obligaría a volver a elegir la zona de duda y el umbral de las reglas. Por eso no existe
+`models/v3/`.
+
+**La zona de duda se mantuvo en [0,40; 0,60)** (`reports/zona_duda_revision.csv`). Dentro de ella el modelo en
+inglés se equivoca en el 37 a 43 % de los casos, y fuera, en menos del 1 %: está donde tiene que estar. Ensancharla a
+[0,30; 0,70) en español habría bajado los errores de validación de 11 a 7, pero casi triplicando los dudosos (4 a 11),
+y con tan pocos correos esa diferencia no alcanza para decidir.
+
 ## 6. Reglas que ajustan el veredicto
 
 Las reglas usan un umbral de confianza alta de 0,97, elegido en validación. Con 0,90, 0,95 y 0,97 el resultado en
 validación fue idéntico, y se tomó 0,97 por ser el más protector (`src/indicadores.py`).
 
+Se revisan en orden y gana la primera que aplica (`evaluar_riesgo()` en `src/indicadores.py`):
+
 | Regla | Cuándo se activa | Qué hace |
 |---|---|---|
+| R5 | Pide mover dinero (transferencia, pago) y suma al menos dos agravantes entre urgencia, confidencialidad y evitar la verificación ("estoy en una reunión"). Un cargo de autoridad cuenta como agravante extra solo si ya hay uno | Pasa a **phishing**. Con un solo agravante, a dudoso |
+| R7 | Pide verificar la identidad o el acceso **y** trae un enlace o urgencia | Pasa a **phishing**. Sin enlace ni urgencia, a dudoso |
 | R1 | El modelo no dice phishing, pero el correo pide enviar contraseñas, PIN o datos bancarios **por correo** | Pasa a dudoso |
-| R2 | El modelo dice phishing con menos de 0,97 y no hay ninguna señal concreta de riesgo | Pasa a dudoso |
+| R6 | El modelo dice legítimo y el correo anuncia un cambio de cuenta bancaria para pagos | Pasa a dudoso |
 | R3 | El modelo dice legítimo, pero el correo combina un engaño (pedir datos, pedir secreto o cambiar la cuenta bancaria) con presión (urgencia, premio o enlace raro) | Pasa a dudoso |
-| R4 | El modelo duda o dice phishing con menos de 0,97, no hay señales de riesgo y el correo aclara que no hay que hacer nada | Pasa a legítimo |
+| R4 | El modelo duda o dice phishing con menos de 0,97, no hay señales de riesgo y el correo aclara que no hay que hacer nada | Pasa a legítimo ("Bajo riesgo") |
+| R2 | El modelo dice phishing con menos de 0,97 y no hay ninguna señal concreta de riesgo | Pasa a dudoso |
+| R8 (descartada) | Liberar cualquier correo sin señales por debajo de cierto tope de probabilidad | No se implementó: ver abajo |
 
-Las reglas nunca convierten un correo en "phishing": solo el modelo puede decir eso. R4 es la única que declara
-"legítimo", y en validación y prueba no liberó ningún phishing real.
+R1 a R4 son de la Fase 6. R5 a R7 se agregaron en la Fase 12 para el fraude BEC (sección 9), y son las únicas que
+pueden decir "phishing" por su cuenta. Exigen combinaciones de señales, no una sola palabra, para no disparar con
+lenguaje financiero normal. R4 es la única que declara "legítimo", nunca actúa si hay una señal fuerte de riesgo, y
+en validación y prueba no liberó ningún phishing real.
+
+**R8 se descartó con datos.** Se buscaba que un correo como M06 (directorio de proveedores, 88 % en el modelo) saliera
+como bajo riesgo. En validación no hay un tope seguro: con 0,90 se liberan 2 phishing reales en español, y en inglés
+con 0,60 ya se liberan 35. La Fase 12 exige no aumentar los falsos negativos, así que esos correos siguen saliendo
+"dudoso".
 
 **Impacto en español, prueba** (`reports/impacto_reglas.csv`):
 
@@ -181,6 +223,19 @@ Las reglas nunca convierten un correo en "phishing": solo el modelo puede decir 
 
 En inglés, R2 manda unos 950 correos de prueba a dudoso. Es un efecto del formato del dataset (sin puntuación ni
 enlaces reconocibles), no del correo real que pegaría un usuario. Hay que decirlo en el documento.
+
+**Impacto de las reglas nuevas (R5 a R7)** en validación y prueba (`reports/impacto_reglas_fase12.csv`):
+
+| Conjunto | Phishing detectados | Falsos positivos | Legítimos dudosos |
+|---|---|---|---|
+| Validación, español | 102 → 102 | 5 → 5 | 5 → 5 |
+| Validación, inglés | 5.461 → 5.466 | 7 → 7 | 89 → 89 |
+| Prueba, español | 95 → 95 | 2 → 2 | 6 → 6 |
+| Prueba, inglés | 5.455 → 5.468 | 7 → 8 | 112 → 113 |
+
+En español no cambia nada, porque SpaPhish no tiene correos de este tipo. En inglés detectan 13 phishing más en
+prueba a cambio de un falso positivo nuevo: un correo de Enron que habla de "overdue payments" y pide actuar
+"immediately". Se reporta tal cual; las reglas no se ajustaron mirando la prueba.
 
 **Uso del conjunto de prueba.** Durante el diseño de R1 se miraron sus resultados en prueba y se corrigió la regla.
 Quedó documentado en el notebook 04, y por eso también se reportan los números en validación.
@@ -221,7 +276,91 @@ Mismas divisiones y misma limpieza; F1 en prueba (`reports/comparacion_modelos.c
 tarda mucho. La última fila entrena el modelo elegido con esa misma muestra, para que la comparación sea justa:
 incluso así, TF-IDF gana.
 
-## 9. Respuestas para la defensa
+## 9. Fraude BEC y sistema híbrido (Fase 12)
+
+**El problema.** En pruebas manuales con correos escritos por el equipo, el sistema falló en un caso grave, M03 (C12
+en la batería):
+
+> Asunto: Solicitud confidencial
+>
+> Necesito que realice una transferencia antes de finalizar la jornada. Estoy en una reunión y no puedo atender
+> llamadas en este momento. Por favor, mantenga esta solicitud confidencial hasta que termine el proceso.
+>
+> Dirección General
+
+Es fraude del CEO, o BEC (*business email compromise*): alguien se hace pasar por un jefe y pide dinero con prisa y en
+secreto. El sistema lo llamó **legítimo**, con 28 % de probabilidad de phishing. Es el peor error posible, porque el
+usuario confía y transfiere.
+
+**Por qué el modelo solo no lo detecta.** No trae enlaces, no pide contraseñas y está bien escrito. Los datasets
+públicos son casi todos phishing de credenciales, enlaces y spam. En el entrenamiento, **ningún** phishing reúne el
+patrón completo (pedir dinero con dos agravantes): 0 de 509 en español y 0 en una muestra de 5.000 en inglés. Solo el
+7,5 % de los phishing en español pide dinero siquiera. Peor aún, la palabra que más empuja M03 hacia "legítimo" es
+«solicitud», porque en SpaPhish aparece en avisos administrativos reales. El modelo no puede aprender un patrón que
+no vio.
+
+**Cómo lo cubren las reglas.** Se agregaron detectores explicables para lo que caracteriza al BEC: pedir mover dinero,
+evitar la verificación ("estoy en una reunión", "no puedo atender llamadas"), autoridad ("Dirección General") y
+verificación de identidad. También se ampliaron la urgencia ("antes de finalizar la jornada", "end of day") y la
+confidencialidad. Con eso, en M03 el sistema encuentra cinco señales y cada una se cita textualmente en la
+explicación. R5 lo pasa a **phishing**, y la respuesta aclara que la evaluación final difiere del modelo, que solo
+veía un 28 %.
+
+Las señales nuevas también sirven en sentido contrario. R2 baja a dudoso los correos que el modelo llama phishing sin
+estar muy seguro y sin ninguna señal concreta. Antes, M01 y M05 caían ahí aunque fueran phishing, porque el sistema no
+reconocía lo que pedían. Ahora la señal aparece, R2 deja de aplicar y queda el veredicto del modelo.
+
+El modelo no se reentrenó ni se tocó. Las reglas trabajan encima de él.
+
+**Resultado en la batería local** (`data/bateria_cr/bateria.csv`, 28 correos: 16 escritos por el equipo, entre
+ellos M01 a M06, y 12 más; `reports/bateria_comparacion.csv`, figura `bateria_comparacion.png`):
+
+| Medida | Antes (12.2) | Después (12.7) |
+|---|---|---|
+| Accuracy (veredicto exacto) | 67,9 % | 82,1 % |
+| Recall de phishing | 50 % | 78,6 % |
+| Falsos negativos (phishing dicho legítimo) | 1 (M03) | 0 |
+| Falsos positivos (legítimo dicho phishing) | 0 | 0 |
+| Correos marcados dudoso | 28,6 % | 17,9 % |
+
+| Caso | Antes | Después | Por qué |
+|---|---|---|---|
+| M03 (C12, fraude BEC) | Legítimo | **Phishing** | R5: transferencia + urgencia + secreto + evasión + autoridad |
+| M05 (C14, verificación de identidad, en inglés) | Dudoso | **Phishing** | El modelo ya decía 84 %. Antes R2 lo bajaba a dudoso por no ver ninguna señal; ahora encuentra el pedido de verificar la identidad y deja el veredicto del modelo |
+| M01 (C05, cambio de cuenta bancaria) | Dudoso | **Phishing** | Igual que M05: el modelo decía 79 % y la señal de cambio de cuenta, ahora detectada, impide que R2 lo atenúe |
+| M02 (C11, compra con tarjeta) | "Legítimo (77 %)", contradictorio | Bajo riesgo, sin número en el título | R4; el 77 % se muestra aparte como opinión del modelo |
+| M06 (C15, directorio de proveedores) | Dudoso | Dudoso | Sesgo de vocabulario del modelo. R8 lo habría liberado, pero se descartó (sección 6) |
+
+Los cinco casos que no aciertan exacto salen todos como dudosos: C03, C07 y C10 son phishing para los que el bot pide
+verificar, y C04 y C15 son legítimos que el modelo encuentra sospechosos. Ninguna categoría empeoró.
+
+**Sin regresión.** La carpeta `models/` es idéntica a la de antes de la Fase 12, y las métricas de prueba recalculadas
+coinciden con `metadata.json` hasta el último decimal (F1 0,968 en español y 0,989 en inglés). Los 403 tests pasan,
+incluidos los que verifican que toda cita de la explicación existe en el correo y que el bot nunca niega una señal
+que sí encontró.
+
+**Limitaciones honestas.**
+
+- La batería es pequeña (28 correos). Sirve para encontrar fallos y comparar versiones, no como medida estadística.
+  Las métricas de rendimiento siguen siendo las de la prueba original y la validación cruzada.
+- Las reglas pueden dar falsos positivos con lenguaje financiero legítimo. Ya pasó una vez en inglés (el correo de
+  Enron de la sección 6), y un jefe real que pide un pago urgente y confidencial saldría como phishing. En ese caso
+  la recomendación (confirmar por teléfono) sigue siendo correcta.
+- El sistema solo lee el texto: no revisa a dónde llevan los enlaces ni quién envió el correo de verdad.
+- El español sigue teniendo pocos datos (1.391 correos de una sola fuente) y ningún ejemplo de BEC.
+- Las reglas se diseñaron mirando los casos del equipo, así que están ajustadas a esa forma de escribir. Para medir
+  si generalizan hace falta que el equipo complete la plantilla de 40 casos nuevos
+  (`data/bateria_cr/plantilla_equipo.csv`).
+
+**Trabajo futuro.**
+
+- Reunir un corpus de BEC en español para reentrenar el modelo, de modo que aprenda el patrón en lugar de depender
+  solo de reglas.
+- Analizar encabezados y el dominio del remitente (SPF, DKIM, DMARC, dominios parecidos al real).
+- Aprendizaje continuo con la retroalimentación 👍/👎 que ya guarda el monitoreo, siempre con revisión humana de las
+  etiquetas.
+
+## 10. Respuestas para la defensa
 
 **¿Por qué regresión logística y no SVM o BERT?**
 La SVM lineal da casi lo mismo (0,963 contra 0,968 en español y 0,990 contra 0,989 en inglés). La regresión
@@ -286,7 +425,43 @@ responder con datos. Si el correo pide la contraseña por correo y el modelo no 
 6. **Privacidad.** Pedir consentimiento antes de guardar cualquier correo, y cumplir la Ley 8968 de protección de
    datos personales de Costa Rica.
 
-## 10. Limitaciones
+**¿Por qué no reentrenaron para M03?**
+Porque no hay con qué. En los datos de entrenamiento no hay un solo correo con el patrón completo del fraude BEC
+(sección 9). Reentrenar con los correos del equipo tampoco sirve: son 16, el modelo los memorizaría, y además son los
+mismos que usamos para evaluar, así que la medición dejaría de valer. Una regla, en cambio, describe el patrón de
+forma explícita, se puede probar contra miles de correos de validación y se explica sola. Reentrenar queda como
+trabajo futuro, cuando exista un corpus de BEC en español.
+
+**¿No es "hacer trampa" usar reglas?**
+No, mientras se midan igual que el modelo. Los filtros reales de correo combinan aprendizaje automático con reglas
+(listas negras, SPF, firmas conocidas). Cada pieza cubre lo que la otra no: el modelo generaliza a partir de miles de
+ejemplos, y las reglas cubren patrones que los datos no traen. Lo que sí sería trampa es ajustar las reglas mirando
+el conjunto de prueba o esconder sus errores. No se hizo: se diseñaron con validación, el impacto en prueba se
+reporta completo (incluido el falso positivo nuevo) y la respuesta al usuario dice cuándo una regla cambió lo que
+opinaba el modelo.
+
+**¿Cómo evitaron que las reglas den falsos positivos?**
+- Ninguna regla dice "phishing" por una sola señal. R5 exige pedir dinero más dos agravantes; R7, verificar la
+  identidad más un enlace o urgencia.
+- Los patrones piden la forma de una orden ("realice la transferencia", "verify your identity") y descartan la de
+  una posibilidad ("para que puedas hacer transferencias"), que aparece en avisos legítimos de bancos.
+- Se probaron contra los 12.521 correos de validación antes de ver la prueba, y se corrigió cada falso positivo que
+  apareció ahí.
+- "Hoy" y "today" se dejaron fuera de la urgencia porque se midió que aparecen igual de seguido en correos legítimos
+  que en phishing.
+- Hay tests con trampas: correos legítimos que mencionan transferencias, reuniones o verificaciones y que deben
+  quedar en legítimo.
+
+El resultado fue cero falsos positivos nuevos en validación y en la batería, y uno en prueba en inglés, de entre
+5.885 legítimos.
+
+**¿Cómo saben que no empeoraron el modelo?**
+Porque no se tocó: `models/` es idéntica byte a byte a la de antes de la Fase 12, y al recalcular las métricas de
+prueba salen exactamente iguales a las guardadas. Lo que cambió es el sistema completo, y eso también se midió: en
+español los resultados de validación y prueba son idénticos, en inglés hay 13 phishing más detectados y 1 falso
+positivo más, y en la batería no empeoró ninguna medida ni categoría.
+
+## 11. Limitaciones
 
 - Datos en inglés antiguos, y spam mezclado con phishing.
 - Pocos correos en español (1.391) y de una sola fuente.
@@ -294,20 +469,25 @@ responder con datos. Si el correo pide la contraseña por correo y el modelo no 
 - Solo analiza el texto: no verifica el remitente real, los dominios ni los adjuntos.
 - El chat entiende frases habituales, pero no expresiones muy creativas, porque funciona por reglas.
 - En inglés, la regla R2 marca como dudosos muchos correos del dataset por cómo viene formateado.
+- Las reglas de fraude BEC (R5 a R7) pueden marcar un pedido de pago legítimo y urgente como phishing, y se diseñaron
+  con una batería pequeña. Ver la sección 9.
 
-## 11. Dónde está cada cosa
+## 12. Dónde está cada cosa
 
 | Tema | Archivo |
 |---|---|
 | Limpieza de texto | `src/preprocesamiento.py` |
 | Entrenamiento reproducible | `src/entrenar.py` (`python -m src.entrenar`) |
 | Modelo y metadatos | `models/v2/` |
-| Indicadores y reglas R1 a R4 | `src/indicadores.py` |
+| Indicadores y reglas R1 a R7 | `src/indicadores.py` (`evaluar_riesgo()`) |
 | Conversación | `src/conversacion.py` |
 | Monitoreo | `src/monitoreo.py`, `logs/consultas.csv` (no se sube a git) |
 | Análisis de datos | `notebooks/01_datos.ipynb` |
 | Modelo base y artefactos | `notebooks/02_modelo_base.ipynb`, `notebooks/02b_reentrenamiento_v2.ipynb` |
 | Prueba por fuente | `notebooks/03_prueba_por_fuente.ipynb` |
 | Evaluación final, enfoques, reglas | `notebooks/04_evaluacion_final.ipynb` |
+| Calibración del español y zona de duda | `notebooks/05_calibracion_y_bateria.ipynb` |
+| Batería local de la Fase 12 | `data/bateria_cr/`, `src/evaluar_bateria.py` (`python -m src.evaluar_bateria`) |
+| Diagnóstico de los fallos M01 a M06 | `reports/diagnostico_fase12.md` |
 | Tablas y figuras | `reports/`, `reports/figures/` |
-| Pruebas automáticas | `tests/` (150 pruebas, `python -m pytest`) |
+| Pruebas automáticas | `tests/` (403 pruebas, `python -m pytest`) |

@@ -31,7 +31,7 @@ flowchart TD
     PRE --> TFIDF[TF-IDF<br/>150.000 términos, palabras y pares]
     TFIDF --> LR[Regresión logística bilingüe<br/>models/v2]
     CONV -->|texto original| IND[Indicadores explicables<br/>src/indicadores.py]
-    LR -->|probabilidad| AJ{Ajuste por reglas<br/>R1 a R4}
+    LR -->|probabilidad| AJ{Ajuste por reglas<br/>R1 a R7}
     IND -->|señales| AJ
     AJ -->|phishing · dudoso · legítimo| RESP[Respuesta con explicación<br/>y recomendación]
     RESP --> UI
@@ -44,14 +44,14 @@ flowchart TD
 | `app.py` | Interfaz (solo muestra; no tiene lógica) |
 | `src/preprocesamiento.py` | `limpiar_texto()`: la misma limpieza al entrenar y al usar la app |
 | `src/clasificador.py` | `analizar_correo()`: carga el modelo, predice y explica |
-| `src/indicadores.py` | Señales por reglas y ajuste del veredicto (R1 a R4) |
+| `src/indicadores.py` | Señales por reglas y ajuste del veredicto (R1 a R7, incluido el fraude BEC) |
 | `src/conversacion.py` | Intenciones, estado y respuestas del chatbot |
 | `src/monitoreo.py` | Registro de consultas y retroalimentación |
 | `src/entrenar.py` | Reentrenamiento reproducible |
 | `models/` | `v0` (solo inglés), `v1` (bilingüe inicial) y `v2` (modelo final, versión 2.1, con `metadata.json`) |
-| `notebooks/` | 01 datos · 02 modelo base · 02b reentrenamiento · 03 prueba por fuente · 04 evaluación final |
+| `notebooks/` | 01 datos · 02 modelo base · 02b reentrenamiento · 03 prueba por fuente · 04 evaluación final · 05 calibración y zona de duda |
 | `reports/` | Tablas (`.csv`) y figuras (`figures/`) para el informe |
-| `tests/` | 150 pruebas automáticas |
+| `tests/` | 403 pruebas automáticas |
 | `data/` | Ver [data/README.md](data/README.md): los datasets se descargan aparte |
 
 ## Requisitos
@@ -126,9 +126,11 @@ pip install -r requirements-dev.txt   # una sola vez: instala pytest
 python -m pytest
 ```
 
-Son 150 pruebas que corren en unos 2 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
+Son 403 pruebas que corren en unos 4 segundos y **no necesitan los datasets**. Cubren la limpieza de texto, el
 clasificador (incluida la equivalencia exacta con el notebook 02b), cada indicador, los 11 casos de conversación del
-plan, el monitoreo (que nunca guarde el texto) y tres baterías de correos propios que funcionan como pruebas de regresión.
+plan, el monitoreo (que nunca guarde el texto), que cada cita de las explicaciones exista en el correo, y cuatro
+baterías de correos propios que funcionan como pruebas de regresión. La batería de la Fase 12 se evalúa aparte con
+`python -m src.evaluar_bateria`.
 
 ## Resultados principales
 

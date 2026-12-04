@@ -542,14 +542,14 @@ Cada detector devuelve: `id`, `nombre`, `fragmento` (el texto exacto que la acti
 ---
 
 **Criterio de aceptación de la Fase 12:**
-- [ ] M03 se clasifica como phishing, y M01 y M05 como dudoso o phishing.
-- [ ] M02, M04 y M06 no suben de nivel (M06 idealmente baja a bajo riesgo o dudoso con una explicación razonable).
-- [ ] Ninguna respuesta muestra un veredicto que contradiga el número que lo acompaña.
-- [ ] Ninguna sección de explicación aparece vacía, y toda señal citada existe en el texto.
-- [ ] La batería es igual o mejor que la línea base en recall de phishing, sin aumentar los falsos negativos.
-- [ ] No hay regresión en las métricas de prueba originales.
-- [ ] `pytest` está en verde y la app pública está actualizada.
-- [ ] Commit por cada subfase (12.1 a 12.8), con aviso a Bryan antes del push.
+- [x] M03 se clasifica como phishing, y M01 y M05 como dudoso o phishing.
+- [ ] M02, M04 y M06 no suben de nivel (M06 idealmente baja a bajo riesgo o dudoso con una explicación razonable). *(M02 y M06 verificados; falta el texto de M04.)*
+- [x] Ninguna respuesta muestra un veredicto que contradiga el número que lo acompaña.
+- [x] Ninguna sección de explicación aparece vacía, y toda señal citada existe en el texto.
+- [x] La batería es igual o mejor que la línea base en recall de phishing, sin aumentar los falsos negativos.
+- [x] No hay regresión en las métricas de prueba originales.
+- [ ] `pytest` está en verde y la app pública está actualizada. *(pytest: 403 en verde; falta el redespliegue tras el push de Bryan.)*
+- [x] Commit por cada subfase (12.1 a 12.8), con aviso a Bryan antes del push.
 
 ---
 
