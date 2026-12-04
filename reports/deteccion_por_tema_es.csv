@@ -1,0 +1,11 @@
+tema,phishing_entrenamiento,phishing_evaluados,phishing_detectados,legitimos_evaluados,legitimos_bien
+banco o tarjeta,43,17,1.0,12,1.0
+cuenta suspendida o bloqueada,133,56,0.982,11,1.0
+contraseña o acceso,53,28,0.821,53,0.943
+actualizar o verificar datos,215,92,0.967,46,0.913
+paquetes y envíos,206,89,0.989,48,0.958
+"premios, sorteos y regalos",79,43,0.953,8,1.0
+facturas y pagos,117,49,0.959,28,0.964
+hacienda y gobierno,11,6,0.667,21,1.0
+trabajo y RR. HH.,52,16,1.0,24,0.958
+transferencias y dinero urgente,9,6,1.0,4,1.0

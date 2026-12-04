@@ -144,6 +144,39 @@ honesto de quitar los atajos.
 | 34 correos modernos bien redactados | 23 correctos, 9 dudosos y 2 errores (P07 y P10) |
 | 6 casos de facturas y proveedores | 5 correctos y 1 dudoso (T01) |
 
+**Qué tipo de correo en español detecta bien** (validación y prueba juntas, 418 correos, solo el modelo, sin reglas;
+`reports/deteccion_por_tema_es.csv`, `python -m src.temas_espanol`). El tema se asigna con palabras clave, así que un
+correo puede contar en dos temas (un correo de banco que pide actualizar datos cuenta en ambos):
+
+| Tema | Phishing para aprender (entrenamiento) | Phishing detectado | Legítimos bien clasificados |
+|---|---|---|---|
+| Paquetes y envíos | 206 | 99 % (89) | 96 % (48) |
+| Cuenta suspendida o bloqueada | 133 | 98 % (56) | 100 % (11) |
+| Actualizar o verificar datos | 215 | 97 % (92) | 91 % (46) |
+| Facturas y pagos | 117 | 96 % (49) | 96 % (28) |
+| Premios, sorteos y regalos | 79 | 95 % (43) | 100 % (8) |
+| Banco o tarjeta | 43 | 100 % (17) | 100 % (12) |
+| Contraseña o acceso | 53 | 82 % (28) | 94 % (53) |
+| Hacienda y gobierno | 11 | 67 % (6) | 100 % (21) |
+
+Entre paréntesis, cuántos correos de ese tema hay en validación y prueba. Con 6 correos, el 67 % de gobierno es solo
+una tendencia, no una medida firme.
+
+El modelo acierta casi siempre donde tuvo cientos de ejemplos: el phishing masivo que suplanta un banco, una
+paquetería, una tienda o un servicio en línea para robarle datos a una persona común. Le cuesta en tres situaciones:
+
+- **Temas con pocos datos**, como hacienda y gobierno (11 phishing para aprender) y el fraude del jefe (ninguno con el
+  patrón completo, sección 9).
+- **Phishing que no pide nada explícito.** Entre los 9 que se le pasaron hay un aviso de cambio de precio de una
+  membresía, un "tu OneDrive está a punto de eliminarse" y un citatorio judicial con un PDF adjunto.
+- **Notificaciones automáticas legítimas** que usan las mismas frases que el phishing: activar una cuenta de Zoom,
+  restablecer una contraseña, "tu perfil fue visitado" de LinkedIn. La diferencia real está en el remitente y el
+  enlace, que el modelo no ve.
+
+SpaPhish parece venir sobre todo de México (aparecen pesos mexicanos, facturas CFDI y la paquetería Estafeta; es una
+observación, no algo que diga la documentación del dataset). Por eso los correos costarricenses (SINPE, BAC, Correos
+de Costa Rica) dependen más de las reglas.
+
 ## 5. Umbral y zona de duda
 
 Se probaron umbrales de 0,3 a 0,7 en español (`reports/umbrales_v2.csv`, figura `umbrales_v2.png`):
@@ -400,6 +433,13 @@ SpaPhish los había quitado), así que reconoce el fraude por la redacción: urg
 reglas también buscan frases que remiten a un enlace que ya no se ve ("haga clic aquí", "[enlace]") y pedidos de
 responder con datos. Si el correo pide la contraseña por correo y el modelo no lo marcó, R1 lo pasa a dudoso.
 
+**¿Para qué tipo de phishing sirve el sistema?**
+"El sistema está enfocado en el phishing masivo dirigido a usuarios particulares: suplantación de bancos,
+paqueterías, tiendas y servicios en línea, que es el tipo más común y el que más abunda en nuestros datos. Ahí el
+modelo detecta entre 95 y 100 %. No está diseñado para ataques dirigidos a empresas ni para trámites de gobierno,
+porque casi no hay datos públicos de eso en español. Para el fraude del jefe agregamos reglas específicas, y lo demás
+lo dejamos como trabajo futuro." (Tabla por tema en la sección 4.)
+
 **¿Qué sesgos tiene el modelo?**
 - **Época.** Aprendió del spam y el fraude de 2000 a 2008. Reconoce bien la estafa clásica ("ganó un premio", "Nigerian
   prince"), pero le cuesta más el phishing moderno bien escrito que no pide nada explícito (P07 y P10 en las pruebas).
@@ -486,6 +526,7 @@ positivo más, y en la batería no empeoró ninguna medida ni categoría.
 | Modelo base y artefactos | `notebooks/02_modelo_base.ipynb`, `notebooks/02b_reentrenamiento_v2.ipynb` |
 | Prueba por fuente | `notebooks/03_prueba_por_fuente.ipynb` |
 | Evaluación final, enfoques, reglas | `notebooks/04_evaluacion_final.ipynb` |
+| Detección por tema en español | `src/temas_espanol.py`, `reports/deteccion_por_tema_es.csv` |
 | Calibración del español y zona de duda | `notebooks/05_calibracion_y_bateria.ipynb` |
 | Batería local de la Fase 12 | `data/bateria_cr/`, `src/evaluar_bateria.py` (`python -m src.evaluar_bateria`) |
 | Diagnóstico de los fallos M01 a M06 | `reports/diagnostico_fase12.md` |
