@@ -1,0 +1,17 @@
+seccion,medida,casos,linea_base,actual,cambio
+global,accuracy,28,0.6786,0.8214,0.1428
+global,recall_phishing,28,0.5,0.7857,0.2857
+global,tasa_falsos_negativos,28,0.0714,0.0,-0.0714
+global,tasa_dudosos,28,0.2857,0.1786,-0.1071
+global,falsos_negativos,28,1.0,0.0,-1.0
+global,falsos_positivos,28,0.0,0.0,0.0
+categoria,bec,1,0.0,1.0,1.0
+categoria,cambio_cuenta,2,0.0,0.5,0.5
+categoria,comercial,1,0.0,0.0,0.0
+categoria,credenciales,5,0.6,0.8,0.2
+categoria,institucional,6,1.0,1.0,0.0
+categoria,otro,5,1.0,1.0,0.0
+categoria,paquete,1,1.0,1.0,0.0
+categoria,premio,3,1.0,1.0,0.0
+categoria,transaccional,2,0.5,0.5,0.0
+categoria,verificacion_identidad,2,0.0,0.5,0.5

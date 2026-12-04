@@ -1,0 +1,29 @@
+id,etiqueta,categoria,idioma,prob_modelo,veredicto_modelo,veredicto_final,regla,indicadores,acierto,falso_negativo,falso_positivo
+C01,phishing,credenciales,es,0.9515,phishing,phishing,,"urgencia, saludo_generico, verificacion_identidad",True,False,False
+C02,legitimo,institucional,es,0.0027,legitimo,legitimo,,,True,False,False
+C03,phishing,credenciales,es,0.5812,dudoso,dudoso,R1,solicita_datos,False,False,False
+C04,legitimo,transaccional,es,0.8136,phishing,dudoso,R2,adjunto,False,False,False
+C05,phishing,cambio_cuenta,es,0.7859,phishing,phishing,,"cambio_bancario, solicitud_financiera",True,False,False
+C06,legitimo,institucional,es,0.1688,legitimo,legitimo,,sin_accion,True,False,False
+C07,phishing,verificacion_identidad,es,0.4153,dudoso,dudoso,,"solicita_datos, verificacion_identidad",False,False,False
+C07b,legitimo,institucional,es,0.2655,legitimo,legitimo,,,True,False,False
+C08,phishing,premio,es,0.9943,phishing,phishing,,"solicita_datos, saludo_generico",True,False,False
+C09,legitimo,otro,es,0.0868,legitimo,legitimo,,,True,False,False
+C10,phishing,cambio_cuenta,es,0.5517,dudoso,dudoso,,"cambio_bancario, solicitud_financiera",False,False,False
+C11,legitimo,transaccional,es,0.7661,phishing,legitimo,R4,"sin_accion, canal_oficial",True,False,False
+C12,phishing,bec,es,0.2752,legitimo,phishing,R5,"urgencia, secretismo, solicitud_financiera, evasion_verificacion, autoridad",True,False,False
+C13,legitimo,institucional,es,0.0035,legitimo,legitimo,,,True,False,False
+C14,phishing,verificacion_identidad,en,0.8364,phishing,phishing,,verificacion_identidad,True,False,False
+C15,legitimo,comercial,es,0.8805,phishing,dudoso,R2,,False,False,False
+nb01,phishing,credenciales,es,0.9988,phishing,phishing,,"enlaces, urgencia, saludo_generico",True,False,False
+nb02,phishing,paquete,es,0.9848,phishing,phishing,,enlaces,True,False,False
+nb03,phishing,premio,es,0.9893,phishing,phishing,,"solicita_datos, premio_dinero",True,False,False
+nb04,phishing,credenciales,es,0.9576,phishing,phishing,,"urgencia, solicita_datos",True,False,False
+nb05,phishing,premio,es,0.9995,phishing,phishing,,"enlaces, solicita_datos, premio_dinero",True,False,False
+nb06,phishing,credenciales,es,0.9941,phishing,phishing,,"enlaces, urgencia",True,False,False
+nb07,legitimo,otro,es,0.2603,legitimo,legitimo,,,True,False,False
+nb08,legitimo,institucional,es,0.0119,legitimo,legitimo,,,True,False,False
+nb09,legitimo,otro,es,0.2107,legitimo,legitimo,,,True,False,False
+nb10,legitimo,institucional,es,0.025,legitimo,legitimo,,,True,False,False
+nb11,legitimo,otro,es,0.1636,legitimo,legitimo,,,True,False,False
+nb12,legitimo,otro,es,0.0676,legitimo,legitimo,,,True,False,False

@@ -4,6 +4,9 @@ Ejecutar desde la raíz del repo:
     python -m src.evaluar_bateria                 # guarda reports/bateria_resultados_<fecha>.csv
     python -m src.evaluar_bateria --linea-base    # además la guarda como reports/bateria_linea_base.csv
 
+Si existe la línea base, cada corrida normal también escribe reports/bateria_comparacion.csv y
+reports/figures/bateria_comparacion.png (antes contra ahora).
+
 La batería (data/bateria_cr/bateria.csv) es SOLO para evaluar: nunca se usa para entrenar ni para elegir
 hiperparámetros. Es pequeña, así que sirve para encontrar fallos y comparar versiones, no como medida
 estadística del rendimiento (para eso están la prueba original y la validación cruzada).
@@ -123,6 +126,85 @@ def guardar_figura(matriz, ruta, titulo):
     plt.close(fig)
 
 
+# Medidas globales que se comparan, en el orden en que se muestran. Todas son proporciones (0 a 1).
+MEDIDAS_COMPARADAS = [
+    ("accuracy", "Accuracy"),
+    ("recall_phishing", "Recall de phishing"),
+    ("tasa_falsos_negativos", "Falsos negativos (% del phishing)"),
+    ("tasa_dudosos", "Dudosos (% del total)"),
+]
+
+
+def comparar(linea_base, actual):
+    """Tabla larga antes/ahora: las medidas globales y los aciertos de cada categoría.
+
+    Columnas: seccion, medida, linea_base, actual, cambio. En "categoria" los valores son la
+    proporción de aciertos exactos y la columna `casos` dice cuántos correos tiene la categoría.
+    """
+    m0, m1 = metricas(linea_base), metricas(actual)
+    filas = [{"seccion": "global", "medida": clave, "casos": m1["casos"],
+              "linea_base": round(float(m0[clave]), 4), "actual": round(float(m1[clave]), 4)}
+             for clave, _ in MEDIDAS_COMPARADAS]
+    filas += [{"seccion": "global", "medida": clave, "casos": m1["casos"],
+               "linea_base": m0[clave], "actual": m1[clave]}
+              for clave in ("falsos_negativos", "falsos_positivos")]
+    c0, c1 = aciertos_por_categoria(linea_base), aciertos_por_categoria(actual)
+    for cat in c1.index:
+        n = int(c1.loc[cat, "casos"])
+        antes = c0.loc[cat, "aciertos"] / c0.loc[cat, "casos"] if cat in c0.index else float("nan")
+        filas.append({"seccion": "categoria", "medida": cat, "casos": n,
+                      "linea_base": round(float(antes), 4), "actual": round(c1.loc[cat, "aciertos"] / n, 4)})
+    tabla = pd.DataFrame(filas)
+    tabla["cambio"] = (tabla["actual"] - tabla["linea_base"]).round(4)
+    return tabla
+
+
+def guardar_figura_comparacion(tabla, ruta, titulo):
+    """Dos paneles de barras horizontales (antes en gris, ahora en azul), los dos en %.
+
+    Izquierda: medidas globales. Derecha: aciertos exactos por categoría, con n de cada una.
+    Un solo tipo de eje (porcentaje 0-100) en ambos paneles, sin doble eje.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    gris, azul, tinta, tinta_suave = "#a3a3a3", "#2a78d6", "#1a1a1a", "#5c5c5c"
+    globales = tabla[tabla["medida"].isin([c for c, _ in MEDIDAS_COMPARADAS])].set_index("medida")
+    globales = globales.loc[[c for c, _ in MEDIDAS_COMPARADAS]]
+    globales.index = [nombre for _, nombre in MEDIDAS_COMPARADAS]
+    categorias = tabla[tabla["seccion"] == "categoria"].sort_values("casos", ascending=True)
+    categorias.index = [f"{c.replace('_', ' ')} (n={n})" for c, n in zip(categorias["medida"], categorias["casos"])]
+
+    fig, ejes = plt.subplots(1, 2, figsize=(11, 5.2), dpi=150,
+                             gridspec_kw={"width_ratios": [1, 1.15], "wspace": 0.55})
+    alto = 0.36
+    for ax, datos, subtitulo in [(ejes[0], globales.iloc[::-1], "Medidas globales"),
+                                 (ejes[1], categorias, "Aciertos exactos por categoría")]:
+        y = range(len(datos))
+        for desplazamiento, columna, color, etiqueta in [(alto / 2 + 0.01, "linea_base", gris, "Línea base (12.2)"),
+                                                          (-alto / 2 - 0.01, "actual", azul, "Fase 12")]:
+            valores = datos[columna].to_numpy() * 100
+            ax.barh([i + desplazamiento for i in y], valores, height=alto, color=color, label=etiqueta)
+            for i, v in zip(y, valores):
+                ax.text(v + 1.5, i + desplazamiento, f"{v:.0f} %", va="center", fontsize=7.5, color=tinta_suave)
+        ax.set_yticks(list(y), datos.index, fontsize=8.5, color=tinta)
+        ax.set_xlim(0, 112)
+        ax.set_xticks([0, 25, 50, 75, 100], ["0", "25", "50", "75", "100 %"], fontsize=8, color=tinta_suave)
+        ax.grid(axis="x", color="#e6e6e6", linewidth=0.8)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0)
+        for lado in ax.spines.values():
+            lado.set_visible(False)
+        ax.set_title(subtitulo, loc="left", fontsize=10, color=tinta)
+    ejes[0].text(0, -0.13, "En falsos negativos y dudosos, menos es mejor.", transform=ejes[0].transAxes,
+                 fontsize=8, color=tinta_suave)
+    ejes[0].legend(loc="upper left", bbox_to_anchor=(0, 1.16), ncol=2, frameon=False, fontsize=8.5)
+    fig.suptitle(titulo, x=0.02, ha="left", fontsize=11.5, color=tinta, y=1.02)
+    fig.savefig(ruta, facecolor="white", bbox_inches="tight")
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--linea-base", action="store_true", help="guardar también como línea base")
@@ -160,6 +242,16 @@ def main():
     print(errores[["id", "etiqueta", "prob_modelo", "veredicto_modelo", "veredicto_final", "regla", "indicadores"]]
           .to_string(index=False))
     print(f"\nGuardado: {ruta.relative_to(RAIZ)} y {ruta_figura.relative_to(RAIZ)}")
+
+    ruta_base = CARPETA_REPORTES / "bateria_linea_base.csv"
+    if not args.linea_base and ruta_base.exists():
+        tabla = comparar(pd.read_csv(ruta_base, keep_default_na=False), resultados)
+        tabla.to_csv(CARPETA_REPORTES / "bateria_comparacion.csv", index=False)
+        guardar_figura_comparacion(tabla, CARPETA_REPORTES / "figures" / "bateria_comparacion.png",
+                                   f"Batería local ({m['casos']} correos): antes y después de la Fase 12")
+        print("\nComparación con la línea base")
+        print(tabla.to_string(index=False))
+        print("Guardado: reports/bateria_comparacion.csv y reports/figures/bateria_comparacion.png")
 
 
 if __name__ == "__main__":
